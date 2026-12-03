@@ -6,6 +6,12 @@ e aparece na barra lateral do sistema, para conferir o que está no ar.
 Numeração `X.Y.Z`: **Z** = correção, **Y** = funcionalidade nova, **X** = mudança que exige ação
 (ex.: nova coluna na planilha, novo campo no Secrets).
 
+## 1.2.1 — 03/12/2026
+- Minha base: coluna **Status atual** passou para antes de **Novo status** (antes ficava fora da tela, à direita,
+  e parecia que o status salvo não tinha ficado). Novo status volta vazio depois de salvar: é o campo do
+  próximo registro.
+- Só muda `paginas/loja_base.py`, `core/comum.py` (versão) e este arquivo.
+
 ## 1.2.0 — 03/12/2026
 - Novo perfil **DIRETORIA** (criar em Administração → Usuários): só visualização, todas as lojas,
   sem Carregar base nem Administração.

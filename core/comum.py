@@ -13,7 +13,7 @@ from .storage import GSheetsStorage, LocalStorage
 RAIZ = Path(__file__).resolve().parent.parent
 
 # Aumente a cada envio para o GitHub e registre a mudança em VERSOES.md
-VERSAO = "1.2.0"
+VERSAO = "1.2.1"
 
 
 def _segredo(chave: str, padrao=None):

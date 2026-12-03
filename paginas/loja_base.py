@@ -100,7 +100,7 @@ def pagina():
         "tentativas": vis["tentativas"],
         "ultima": vis["ultima_tratativa"].str[:16],
         "retorno_atual": vis["data_retorno"],
-        "novo_status": None,
+        "novo_status": "",  # vazio (e não None) para a célula não mostrar "None"
         "obs": "",
         "retorno": pd.NaT,
     }).reset_index(drop=True)
@@ -118,8 +118,8 @@ def pagina():
             hide_index=True,
             width="stretch",
             height=min(38 + 35 * len(tabela), 560),
-            column_order=[c for c in ["nome", "telefone1", "telefone2", "telefone3", "novo_status", "obs",
-                                      "retorno", "status_atual", "tentativas", "ultima", "retorno_atual",
+            column_order=[c for c in ["nome", "telefone1", "telefone2", "telefone3", "status_atual", "novo_status",
+                                      "obs", "retorno", "tentativas", "ultima", "retorno_atual",
                                       "documento"] if c in tabela.columns],
             disabled=[c for c in tabela.columns if c not in ("novo_status", "obs", "retorno")],
             column_config={
@@ -128,12 +128,15 @@ def pagina():
                 "telefone1": "Telefone 1",
                 "telefone2": "Telefone 2",
                 "telefone3": "Telefone 3",
-                "status_atual": st.column_config.TextColumn("Status atual", width="medium"),
+                "status_atual": st.column_config.TextColumn("Status atual", width="medium",
+                                                            help="Último status salvo para o cliente."),
                 "tentativas": st.column_config.NumberColumn("Tent.", width="small"),
                 "ultima": "Última tratativa",
                 "retorno_atual": "Retorno marcado",
                 "novo_status": st.column_config.SelectboxColumn(
-                    "Novo status", options=ativos["status"].tolist(), width="large"),
+                    "Novo status", options=ativos["status"].tolist(), width="medium",
+                    help="Escolha o status desta tentativa. Depois de salvar, ele aparece em Status atual "
+                         "e esta coluna volta a ficar vazia para o próximo registro."),
                 "obs": st.column_config.TextColumn("Observação", width="medium", max_chars=300),
                 "retorno": st.column_config.DateColumn("Retornar em", format="DD/MM/YYYY",
                                                        min_value=date.today()),
