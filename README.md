@@ -178,6 +178,10 @@ um campo novo (isso vem anotado em `VERSOES.md`).
    Prefira horário de pouco uso (almoço, depois das 18h).
 5. **Enviar**: GitHub → *Add file → Upload files* → arrastar o conteúdo de `envio_github`.
    Mensagem do commit: `v1.1.1 - o que mudou`.
+   **Antes de clicar em *Commit changes***, confira na lista que aparecem caminhos com pasta
+   (`core/comum.py`, `paginas/...`). Se só aparecerem arquivos soltos, as subpastas ficaram de fora e o app
+   quebra com `ImportError`: nesse caso, entre em cada pasta no GitHub (`core`, `paginas`, `exemplo`) e envie
+   os arquivos dela por lá.
 6. **Conferir em 2 minutos**: abra o app online, veja na barra lateral se a versão é a nova,
    entre como uma loja de teste ou como admin e faça um teste rápido.
 7. **Se deu problema, voltar atrás**: descompacte o zip da versão anterior (em `versoes\`) e envie o conteúdo

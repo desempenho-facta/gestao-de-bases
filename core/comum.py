@@ -12,12 +12,21 @@ from .storage import GSheetsStorage, LocalStorage
 
 RAIZ = Path(__file__).resolve().parent.parent
 
+# Aumente a cada envio para o GitHub e registre a mudança em VERSOES.md
+VERSAO = "1.2.0"
+
 
 def _segredo(chave: str, padrao=None):
     try:
         return st.secrets[chave]
     except Exception:
         return padrao
+
+
+def eh_teste() -> bool:
+    """ambiente = "teste" no secrets.toml local; no Streamlit Cloud a chave não existe (produção)."""
+    amb = _segredo("ambiente") or (_segredo("gsheets") or {}).get("ambiente", "producao")
+    return str(amb).strip().lower() == "teste"
 
 
 @st.cache_resource(show_spinner="Carregando dados...")
@@ -86,6 +95,9 @@ def cabecalho(titulo: str, sub: list[str] | None = None) -> None:
             sub.append(f"<b>{escape(u.get('nome', ''))}</b>")
             sub.append(escape(u.get("perfil", "").title()))
         sub.append(f"{agora():%d/%m/%Y %H:%M}")
+    if eh_teste():
+        sub = ['<b style="background:#c62828;color:#fff;padding:1px 8px;border-radius:4px">'
+               'AMBIENTE DE TESTE · planilha de teste</b>'] + list(sub)
     st.markdown(
         f'<div class="brandbar"><img class="logo" alt="Facta" src="data:image/png;base64,{_b64("logo_facta.png")}">'
         f'<span class="sep"></span><div><div class="tt">{escape(titulo)}</div>'

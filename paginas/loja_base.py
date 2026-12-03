@@ -43,7 +43,7 @@ def campo_consultor(r, loja_cod: str) -> str:
             st.success(f"**{nomes[cod]}**", icon="👤")
         else:
             st.warning("Código fora do cadastro da loja. Confira se digitou certo "
-                       "(consultor novo pode levar 1 a 2 dias para aparecer).", icon="⚠️")
+                       "(consultor novo pode levar até 5 dias para aparecer).", icon="⚠️")
     return cod
 
 

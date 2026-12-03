@@ -8,7 +8,7 @@ from core.comum import cabecalho, repo, usuario
 from core.metricas import para_excel
 from core.storage import TABELAS
 
-PERFIS = ["LOJA", "COORDENADOR", "REGIONAL", "ADMIN"]
+PERFIS = ["LOJA", "COORDENADOR", "REGIONAL", "DIRETORIA", "ADMIN"]
 
 
 def pagina():
@@ -35,7 +35,11 @@ def _consultores(r):
     atual = r.tabela("consultores")
     st.markdown(
         "Cadastro usado para **sugerir o código do consultor** na tela da loja (aparece código e nome). "
-        "Quem não está no cadastro ainda pode digitar o código: consultor novo leva 1 a 2 dias para entrar."
+        "Quem não está no cadastro ainda pode digitar o código: o cadastro é atualizado **semanalmente**, "
+        "então consultor novo pode levar até 5 dias para aparecer.\n\n"
+        "Formato: Excel ou CSV com uma linha por consultor e as colunas **COD_CONSULTOR**, "
+        "**NOME_CONSULTOR** e **COD_LOJA** (o código da loja igual ao da base). O arquivo novo "
+        "**substitui** o cadastro inteiro: suba sempre a lista completa."
     )
     if atual.empty:
         st.info("Nenhum consultor cadastrado ainda.")
@@ -66,6 +70,13 @@ def _consultores(r):
     novo["codigo"] = novo["codigo"].str.replace(r"\D", "", regex=True)
     novo = novo[novo["codigo"] != ""].drop_duplicates(["codigo", "loja_cod"])
     st.caption(f"{len(novo)} consultores em {novo['loja_cod'].nunique()} lojas.")
+    lojas_base = set(r.tabela("clientes")["loja_cod"])
+    if lojas_base:
+        fora = sorted(set(novo["loja_cod"]) - lojas_base)
+        if fora:
+            st.warning(f"{len(fora)} código(s) de loja do cadastro não existem nas bases carregadas "
+                       f"(ex.: {', '.join(fora[:8])}). Confira se o código está no mesmo formato da base "
+                       "(ex.: zero à esquerda). Os consultores dessas lojas não serão sugeridos.")
     st.dataframe(novo.head(10), hide_index=True, width="stretch")
     if st.button("Substituir cadastro de consultores", type="primary"):
         from core.repo import agora_txt
@@ -125,7 +136,9 @@ def _usuarios(r):
         else:
             opcoes = ["*"]
         escopo = st.selectbox("O que ele enxerga", opcoes, key="adm_escopo",
-                              help="Loja: código da loja. Coordenador/Regional: nome como está na base.")
+                              help="Loja: código da loja. Coordenador/Regional: nome como está na base. "
+                                   "Diretoria e Admin: todas as lojas (*). Diretoria só visualiza: "
+                                   "não carrega bases nem acessa a Administração.")
         novo_login = st.text_input("Login", value=escopo if perfil == "LOJA" else "", key="adm_novo_login")
         nome = st.text_input("Nome para exibição", key="adm_nome")
         if st.button("Criar login", disabled=not (novo_login and escopo)):

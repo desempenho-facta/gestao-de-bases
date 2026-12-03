@@ -107,6 +107,51 @@ def indicadores(estado: pd.DataFrame, tratativas: pd.DataFrame, por: list[str] |
     return g[ordem]
 
 
+def indicadores_estrategicos(estado: pd.DataFrame, tratativas: pd.DataFrame, campanhas: pd.DataFrame,
+                             por: list[str], dias_parada: int = 3) -> pd.DataFrame:
+    """indicadores() + visão de gestão: lojas, lojas paradas, carteira em aberto, perdas e
+    dias entre a carga da base e a 1ª tratativa."""
+    g = indicadores(estado, tratativas, por)
+    e = estado.copy()
+    e["em_aberto"] = e["grupo"].isin(["AGENDADO", "EM ANDAMENTO"])
+    e["perdido"] = e["grupo"].eq("PERDIDO")
+    carga = pd.to_datetime(e["id_campanha"].map(campanhas.set_index("id_campanha")["data_carga"]).str[:10],
+                           errors="coerce")
+    primeira = pd.to_datetime(e["primeira_tratativa"].astype(str).str[:10], errors="coerce")
+    e["dias_1a"] = (primeira - carga).dt.days.clip(lower=0)
+    extra = e.groupby(por).agg(lojas=("loja_cod", "nunique"), em_aberto=("em_aberto", "sum"),
+                               perdidos=("perdido", "sum"), dias_1a_tratativa=("dias_1a", "mean"))
+    if "loja_cod" in por:
+        extra = extra.drop(columns="lojas")
+    else:
+        lojas = indicadores(estado, tratativas, por + ["loja_cod"])
+        lojas["parada"] = lojas["dias_sem_atividade"].isna() | (lojas["dias_sem_atividade"] >= dias_parada)
+        extra = extra.join(lojas.groupby(por)["parada"].sum().rename("lojas_paradas"))
+    g = g.merge(extra.reset_index(), on=por, how="left")
+    g["pct_perdido"] = (g["perdidos"] / g["trabalhados"]).where(g["trabalhados"] > 0, 0.0)
+    g["conv_sobre_contato"] = (g["convertidos"] / g["com_contato"]).where(g["com_contato"] > 0, 0.0)
+    return g
+
+
+def evolucao_semanal(estado: pd.DataFrame, tratativas: pd.DataFrame, status: pd.DataFrame) -> pd.DataFrame:
+    """Por semana: registros, clientes tocados pela 1ª vez e vendas registradas."""
+    t = tratativas[tratativas["id_cliente"].isin(estado["id_cliente"])]
+    if t.empty:
+        return pd.DataFrame(columns=["registros", "clientes_novos", "vendas"])
+    conv = mapa_status(status)["convertido"]
+
+    def semana(s: pd.Series) -> pd.Series:
+        d = pd.to_datetime(s.astype(str).str[:10], errors="coerce")
+        return (d - pd.to_timedelta(d.dt.weekday, unit="D")).dt.normalize()
+
+    t = t.assign(semana=semana(t["data_hora"]), venda=t["status"].map(conv).fillna(False).astype(bool))
+    g = t.groupby("semana").agg(registros=("id_evento", "size"), vendas=("venda", "sum"))
+    novos = estado.loc[estado["trabalhado"], "primeira_tratativa"]
+    g = g.join(semana(novos).value_counts().rename("clientes_novos")).fillna(0).astype(int)
+    g.index.name = "semana"
+    return g[["registros", "clientes_novos", "vendas"]]
+
+
 def atividade_diaria(tratativas: pd.DataFrame, ids: pd.Series, dias: int = 30) -> pd.DataFrame:
     t = tratativas[tratativas["id_cliente"].isin(ids)]
     if t.empty:
