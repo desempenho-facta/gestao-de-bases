@@ -1,0 +1,220 @@
+"""Administração: campanhas, usuários, status e sistema."""
+from __future__ import annotations
+
+import pandas as pd
+import streamlit as st
+
+from core.comum import cabecalho, repo, usuario
+from core.metricas import para_excel
+from core.storage import TABELAS
+
+PERFIS = ["LOJA", "COORDENADOR", "REGIONAL", "ADMIN"]
+
+
+def pagina():
+    r = repo()
+    cabecalho("Administração")
+    if r.senha_admin_padrao:
+        st.warning("O login **admin** está com a senha inicial. Troque na aba **Usuários**.")
+    abas = st.tabs(["Bases / campanhas", "Usuários", "Consultores", "Status", "Sistema"])
+    with abas[0]:
+        _campanhas(r)
+    with abas[1]:
+        _usuarios(r)
+    with abas[2]:
+        _consultores(r)
+    with abas[3]:
+        _status(r)
+    with abas[4]:
+        _sistema(r)
+
+
+def _consultores(r):
+    from paginas.carregar_base import _ler, _sugerir
+
+    atual = r.tabela("consultores")
+    st.markdown(
+        "Cadastro usado para **sugerir o código do consultor** na tela da loja (aparece código e nome). "
+        "Quem não está no cadastro ainda pode digitar o código: consultor novo leva 1 a 2 dias para entrar."
+    )
+    if atual.empty:
+        st.info("Nenhum consultor cadastrado ainda.")
+    else:
+        st.caption(f"{len(atual)} consultores · {atual['loja_cod'].nunique()} lojas · "
+                   f"atualizado em {atual['atualizado_em'].max()}")
+        st.dataframe(atual, hide_index=True, width="stretch", height=240)
+
+    arq = st.file_uploader("Subir base atualizada de consultores (substitui a atual)",
+                           type=["xlsx", "xls", "csv", "txt"], key="up_consultores")
+    if not arq:
+        return
+    df = _ler(arq.name, arq.getvalue())
+    cols = list(df.columns)
+    c = st.columns(3)
+    campos = {"codigo": ["COD_CONSULTOR", "CODIGO_CONSULTOR", "COD_VENDEDOR", "MATRICULA", "CODIGO"],
+              "nome": ["NOME_CONSULTOR", "CONSULTOR", "NOME_VENDEDOR", "NOME"],
+              "loja_cod": ["COD_LOJA", "CODIGO_LOJA", "LOJA_COD", "LOJA"]}
+    rotulos = {"codigo": "Código do consultor", "nome": "Nome", "loja_cod": "Código da loja"}
+    mapa, usadas = {}, set()
+    for i, (campo, palavras) in enumerate(campos.items()):
+        sug = _sugerir(cols, palavras, usadas)
+        mapa[campo] = c[i].selectbox(rotulos[campo], cols, index=cols.index(sug) if sug in cols else 0,
+                                     key=f"cons_{campo}")
+        usadas.add(mapa[campo])
+    novo = pd.DataFrame({k: df[v].astype(str).str.replace(r"\.0$", "", regex=True).str.strip()
+                         for k, v in mapa.items()})
+    novo["codigo"] = novo["codigo"].str.replace(r"\D", "", regex=True)
+    novo = novo[novo["codigo"] != ""].drop_duplicates(["codigo", "loja_cod"])
+    st.caption(f"{len(novo)} consultores em {novo['loja_cod'].nunique()} lojas.")
+    st.dataframe(novo.head(10), hide_index=True, width="stretch")
+    if st.button("Substituir cadastro de consultores", type="primary"):
+        from core.repo import agora_txt
+
+        r.salvar_tabela("consultores", novo.assign(atualizado_em=agora_txt())[TABELAS["consultores"]])
+        st.success("Cadastro atualizado.")
+
+
+def _campanhas(r):
+    c = r.tabela("campanhas").sort_values("data_carga", ascending=False)
+    if c.empty:
+        st.info("Nenhuma base carregada.")
+        return
+    st.caption("Desmarque **Ativa** para encerrar uma base: as lojas deixam de vê-la para trabalhar, "
+               "mas o histórico continua nos painéis.")
+    c["ativa"] = c["ativa"] == "S"
+    ed = st.data_editor(c, hide_index=True, width="stretch", key="ed_camp",
+                        disabled=[x for x in c.columns if x not in ("ativa", "nome", "descricao")],
+                        column_config={"ativa": st.column_config.CheckboxColumn("Ativa")})
+    if st.button("Salvar bases"):
+        ed["ativa"] = ed["ativa"].map({True: "S", False: "N"})
+        r.salvar_tabela("campanhas", ed[TABELAS["campanhas"]])
+        st.success("Salvo.")
+
+
+def _usuarios(r):
+    u = r.tabela("usuarios")
+    st.dataframe(u.drop(columns="senha_hash"), hide_index=True, width="stretch", height=280)
+
+    a, b = st.columns(2)
+    with a.container(border=True):
+        st.markdown("**Redefinir senha / ativar ou desativar**")
+        login = st.selectbox("Login", u["login"].tolist(), key="adm_login")
+        nova = st.text_input("Nova senha (vazio = gerar uma)", type="password", key="adm_nova")
+        c1, c2 = st.columns(2)
+        if c1.button("Redefinir senha"):
+            senha = r.redefinir_senha(login, nova or None)
+            if login == "admin":
+                r.senha_admin_padrao = False
+            st.success(f"Senha de **{login}** redefinida" + ("." if nova else f": `{senha}`"))
+        ativo = u.loc[u["login"] == login, "ativo"].iat[0] == "S" if login else False
+        if c2.button("Desativar" if ativo else "Reativar", disabled=login == usuario().get("login")):
+            u.loc[u["login"] == login, "ativo"] = "N" if ativo else "S"
+            r.salvar_tabela("usuarios", u)
+            st.rerun()
+
+    with b.container(border=True):
+        st.markdown("**Criar login**")
+        perfil = st.selectbox("Perfil", PERFIS, key="adm_perfil")
+        clientes = r.tabela("clientes")
+        if perfil == "LOJA":
+            opcoes = sorted(clientes["loja_cod"].unique())
+        elif perfil == "COORDENADOR":
+            opcoes = sorted(clientes["coordenador"].unique())
+        elif perfil == "REGIONAL":
+            opcoes = sorted(clientes["regional"].unique())
+        else:
+            opcoes = ["*"]
+        escopo = st.selectbox("O que ele enxerga", opcoes, key="adm_escopo",
+                              help="Loja: código da loja. Coordenador/Regional: nome como está na base.")
+        novo_login = st.text_input("Login", value=escopo if perfil == "LOJA" else "", key="adm_novo_login")
+        nome = st.text_input("Nome para exibição", key="adm_nome")
+        if st.button("Criar login", disabled=not (novo_login and escopo)):
+            criado = r.criar_logins(pd.DataFrame([{"login": novo_login.strip(), "perfil": perfil,
+                                                   "escopo": escopo, "nome": nome or escopo}]))
+            if criado.empty:
+                st.error("Esse login já existe.")
+            else:
+                st.success(f"Login **{novo_login}** criado com a senha `{criado['senha'].iat[0]}`. Anote agora.")
+
+    with st.container(border=True):
+        st.markdown("**Criar logins em lote para coordenadores e regionais da base**")
+        clientes = r.tabela("clientes")
+        lista = pd.concat([
+            pd.DataFrame({"escopo": clientes["coordenador"].unique(), "perfil": "COORDENADOR"}),
+            pd.DataFrame({"escopo": clientes["regional"].unique(), "perfil": "REGIONAL"}),
+        ])
+        lista = lista[lista["escopo"] != ""]
+        lista["login"] = lista["escopo"].str.lower().str.split().str[0] + "." + lista["perfil"].str[:5].str.lower()
+        lista["nome"] = lista["escopo"]
+        ja = set(zip(u["perfil"], u["escopo"].str.upper()))
+        lista = lista[[(p, e.upper()) not in ja for p, e in zip(lista["perfil"], lista["escopo"])]]
+        st.caption(f"{len(lista)} sem login. Login sugerido: primeiro nome + .coord / .regio")
+        if st.button("Criar logins de coordenadores e regionais", disabled=lista.empty):
+            st.session_state["lote_logins"] = r.criar_logins(lista[["login", "perfil", "escopo", "nome"]])
+        if (lote := st.session_state.get("lote_logins")) is not None and not lote.empty:
+            st.dataframe(lote, hide_index=True, width="stretch")
+            st.download_button("Baixar logins (Excel)", para_excel({"logins": lote}), "logins_lideranca.xlsx",
+                               on_click=lambda: st.session_state.pop("lote_logins", None))
+
+
+def _status(r):
+    st.markdown(
+        "Lista de status que as lojas escolhem. **Não renomeie** um status já usado: crie um novo e desative "
+        "o antigo, senão o histórico perde a ligação.\n\n"
+        "- **Conta contato**: falou com o cliente.  \n- **Convertido**: venda.  \n"
+        "- **Final**: encerra o cliente (sai da fila de trabalho).  \n"
+        "- **Exige retorno**: a loja tem que informar a data de retorno."
+    )
+    s = r.tabela("status")
+    for c in ["conta_contato", "convertido", "final", "exige_retorno", "ativo"]:
+        s[c] = s[c] == "S"
+    s["ordem"] = pd.to_numeric(s["ordem"], errors="coerce")
+    ed = st.data_editor(
+        s.sort_values("ordem"), hide_index=True, width="stretch", num_rows="dynamic", key="ed_status",
+        column_config={
+            "ordem": st.column_config.NumberColumn("Ordem", step=1),
+            "status": st.column_config.TextColumn("Status", required=True),
+            "grupo": st.column_config.SelectboxColumn(
+                "Grupo", options=["TENTATIVA", "SEM CONTATO", "AGENDADO", "EM ANDAMENTO", "PERDIDO", "CONVERTIDO"],
+                required=True),
+            "conta_contato": st.column_config.CheckboxColumn("Conta contato"),
+            "convertido": st.column_config.CheckboxColumn("Convertido"),
+            "final": st.column_config.CheckboxColumn("Final"),
+            "exige_retorno": st.column_config.CheckboxColumn("Exige retorno"),
+            "ativo": st.column_config.CheckboxColumn("Ativo"),
+        },
+    )
+    if st.button("Salvar status"):
+        ed = ed.dropna(subset=["status"])
+        ed["status"] = ed["status"].str.strip().str.upper()
+        if ed["status"].duplicated().any():
+            st.error("Há status repetidos.")
+            return
+        for c in ["conta_contato", "convertido", "final", "exige_retorno", "ativo"]:
+            ed[c] = ed[c].fillna(False).map({True: "S", False: "N"})
+        ed["ordem"] = ed["ordem"].fillna(99).astype(int).astype(str)
+        r.salvar_tabela("status", ed[TABELAS["status"]])
+        st.success("Status salvos.")
+
+
+def _sistema(r):
+    st.markdown(f"**Armazenamento:** {r.s.descricao}")
+    c = st.columns(3)
+    c[0].metric("Clientes carregados", f"{len(r.t['clientes']):,}".replace(",", "."))
+    c[1].metric("Tratativas registradas", f"{len(r.t['tratativas']):,}".replace(",", "."))
+    c[2].metric("Na fila para gravar", r.fila())
+    if r.s.remoto:
+        st.caption(f"Última gravação em lote: {r.ultima_gravacao or '—'}")
+        if r.erro_gravacao:
+            st.error(f"Último erro de gravação (vai tentar de novo sozinho): {r.erro_gravacao}")
+        celulas = sum(len(r.t[n]) * len(TABELAS[n]) for n in TABELAS)
+        st.progress(min(celulas / 10_000_000, 1.0),
+                    text=f"Uso da planilha: {celulas:,} de 10.000.000 células".replace(",", "."))
+    a, b = st.columns(2)
+    if a.button("Gravar fila agora", disabled=not r.s.remoto):
+        r.gravar_pendentes_agora()
+        st.success("Gravado.")
+    if b.button("Recarregar tudo do armazenamento",
+                help="Use se alguém editou a planilha direto. Tratativas da fila não se perdem."):
+        r.recarregar()
+        st.success("Recarregado.")

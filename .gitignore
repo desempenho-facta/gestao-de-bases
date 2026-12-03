@@ -1,0 +1,5 @@
+.streamlit/secrets.toml
+dados/
+__pycache__/
+*.pyc
+envio_github/
