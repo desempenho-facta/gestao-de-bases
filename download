@@ -1,0 +1,7 @@
+.streamlit/secrets*.toml
+*.json
+dados/
+__pycache__/
+*.pyc
+envio_github/
+versoes/

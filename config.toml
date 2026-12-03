@@ -1,0 +1,30 @@
+# Identidade dos relatórios Facta (AUTOMACOES_RELATORIOS): azul-marinho #022669 + branco
+[theme]
+base = "light"
+primaryColor = "#022669"
+backgroundColor = "#f3f5f9"
+secondaryBackgroundColor = "#eef1f7"
+textColor = "#141b2d"
+linkColor = "#022669"
+font = "'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif"
+headingFont = "'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif"
+baseFontSize = 14
+baseRadius = "8px"
+borderColor = "#dde2ec"
+showWidgetBorder = true
+dataframeHeaderBackgroundColor = "#eef1f7"
+chartCategoricalColors = ["#2f66d0", "#022669", "#17753f", "#9a5b00", "#b9322a", "#58627a"]
+
+[theme.sidebar]
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f3f5f9"
+borderColor = "#dde2ec"
+
+[client]
+toolbarMode = "minimal"
+
+[server]
+maxUploadSize = 200
+
+[browser]
+gatherUsageStats = false

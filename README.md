@@ -10,14 +10,15 @@ Não usa banco de dados: grava em **Google Sheets** (produção) ou em **CSV** n
 |---|---|---|
 | Loja | código da loja + senha fixa | **Minha base**: só os clientes dela, registra o status de cada um. **Meu painel**: o próprio trabalho. |
 | Coordenador / Regional | login próprio | **Painel das lojas** filtrado pelas lojas dele. |
-| Monitoria (ADMIN) | `admin` | Painel de todas as lojas, **Carregar base**, **Administração**. |
+| Diretoria | login próprio (perfil DIRETORIA) | **Visão estratégica** e **Painel das lojas** de todas as lojas. Só visualiza. |
+| Monitoria (ADMIN) | `admin` | Painel de todas as lojas, **Visão estratégica**, **Carregar base**, **Administração**. |
 
 1. A Monitoria sobe **um arquivo único** (Excel/CSV) com loja, coordenador, regional e dados do cliente.
    O sistema sugere qual coluna é o quê, confere a base e publica. Cada loja passa a ver só os seus clientes.
 2. Na publicação, ele cria o login das lojas que ainda não têm e gera um Excel com as senhas (só aparece uma vez).
 3. O consultor informa o **código de consultor** (só números). A lista sugere os consultores da loja com o nome,
    a partir do cadastro em Administração → Consultores. Código fora do cadastro é aceito, com aviso para conferir
-   (consultor novo leva 1 a 2 dias para entrar). Depois ele escolhe o **Novo status** nas linhas que tratou (com observação e data de retorno,
+   (o cadastro é atualizado semanalmente; consultor novo pode levar até 5 dias para entrar). Depois ele escolhe o **Novo status** nas linhas que tratou (com observação e data de retorno,
    quando o status exige) e clica em **Salvar tratativas**. Cada registro conta como uma tentativa.
 4. O painel mostra por loja, coordenador e regional: % da base trabalhada, tentativas por cliente, % de contato,
    vendas declaradas, retornos vencidos, registros do dia e **lojas paradas** (dias sem registro).
@@ -76,8 +77,8 @@ Os dados ficam em `dados\*.csv`. Para testar, use `exemplo\base_exemplo.xlsx` (d
    `.streamlit/config.toml`. Se a pasta `.streamlit` não tiver subido, crie o arquivo à mão:
    *Add file → Create new file*, digite o nome `.streamlit/config.toml` e cole o conteúdo do arquivo local.
 
-   **Alterações futuras**: rode `python preparar_envio.py` de novo e repita o *Upload files* com o conteúdo da
-   pasta. Arquivos com o mesmo nome são substituídos. Arquivo apagado no projeto não some sozinho do GitHub:
+   **Alterações futuras**: siga a seção *Testar e publicar uma nova versão*, mais abaixo. Em resumo: rode
+   `python preparar_envio.py` de novo e repita o *Upload files* com o conteúdo da pasta. Arquivos com o mesmo nome são substituídos. Arquivo apagado no projeto não some sozinho do GitHub:
    apague-o pelo site (abrir o arquivo → ícone de lixeira → *Commit changes*).
    Para pequenos ajustes dá para editar direto no site (abrir o arquivo → ícone de lápis), mas aí copie a mudança
    também para a pasta do `M:`, senão o próximo envio desfaz a edição.
@@ -111,6 +112,83 @@ Os dados ficam em `dados\*.csv`. Para testar, use `exemplo\base_exemplo.xlsx` (d
 - **TI/LGPD**: CPF e telefone ficam no Google Sheets e passam pelo servidor do Streamlit. Tenha o aval antes de usar
   base real. Se não for aprovado, o mesmo sistema roda num servidor interno
   (`python -m streamlit run app.py --server.port 8501`) com dados em CSV ou na mesma planilha Google.
+
+## Cadastro de consultores (semanal)
+
+Administração → Consultores → subir Excel ou CSV com **uma linha por consultor** (modelo em
+`exemplo\modelo_consultores.xlsx`):
+
+| COD_CONSULTOR | NOME_CONSULTOR | COD_LOJA |
+|---|---|---|
+| 8701 | MARIA SILVA | 9001 |
+
+- `COD_LOJA` no **mesmo formato** da base de clientes (com ou sem zero à esquerda, igual). A tela avisa
+  códigos de loja que não existem nas bases.
+- O arquivo **substitui o cadastro inteiro**: suba sempre a lista completa, não só os novos.
+- Consultor que atende mais de uma loja: uma linha para cada loja.
+- Os nomes das colunas podem variar; o sistema sugere e você confirma antes de salvar.
+
+## Ambiente de teste (planilha separada)
+
+Testes de funcionalidade nova **nunca** usam a planilha de produção. A separação é feita só pelo Secrets:
+o mesmo código roda nos dois lugares, cada um com a sua planilha.
+
+| Onde | Secrets | Planilha |
+|---|---|---|
+| Seu computador | `.streamlit\secrets.toml` com `ambiente = "teste"` | **gestao-bases-lojas-TESTE** |
+| Streamlit Cloud | *Settings → Secrets* do app (sem a linha `ambiente`) | planilha de produção |
+
+Montar uma vez (com **conta de serviço própria de teste**, que não enxerga a produção):
+1. **Guarde o Secrets de produção**: copie o conteúdo de *Settings → Secrets* do app para um lugar seguro
+   (fora do projeto e fora do GitHub). É a sua cópia de segurança.
+2. **Criar a conta de teste** no Google Cloud Console, no mesmo projeto da produção:
+   *IAM e administrador → Contas de serviço → Criar conta de serviço* → nome `gestao-bases-teste` →
+   *Criar e continuar* → pule os papéis → *Concluir*. Abra a conta → aba *Chaves* → *Adicionar chave →
+   Criar nova chave → JSON*. Salve o arquivo **fora** da pasta do projeto (ex.: `C:\Users\<você>\chaves\`).
+3. **Criar a planilha** `gestao-bases-lojas-TESTE` no Google Drive e compartilhar **só com o e-mail da conta
+   de teste** (está no JSON, campo `client_email`) como Editor. Não compartilhe a produção com ela.
+4. **Montar o secrets local** (guarda o anterior como `secrets_anterior_<data>.toml`, testa a conexão e
+   confirma que a conta de teste não abre a planilha anterior):
+   ```powershell
+   cd M:\DESEMPENHO_COMERCIAL\MIKE\claude\gestao-bases-lojas; python configurar_teste.py "C:\caminho\chave-teste.json" "URL da planilha de teste"
+   ```
+5. Rode `python -m streamlit run app.py`. A faixa do topo mostra **AMBIENTE DE TESTE** em vermelho.
+   Na primeira vez o sistema cria as abas; carregue `exemplo\base_exemplo.xlsx` e
+   `exemplo\modelo_consultores.xlsx` para ter dados.
+
+A chave da conta de **produção** fica só no Secrets do Streamlit Cloud (e na sua cópia de segurança).
+
+Regras:
+- Se a faixa vermelha **não** aparecer no seu computador, pare (Ctrl+C): você está gravando na produção.
+- No Streamlit Cloud a faixa **nunca** deve aparecer. Se aparecer, o Secrets do app está com a linha `ambiente`.
+- A planilha de teste pode ser apagada e recriada quando quiser.
+
+## Testar e publicar uma nova versão
+
+O Secrets do Streamlit Cloud **não muda** numa atualização de código. Só mexa nele se a nova versão pedir
+um campo novo (isso vem anotado em `VERSOES.md`).
+
+1. **Desenvolver e testar no computador**, com a faixa *AMBIENTE DE TESTE* visível. Teste a funcionalidade nova
+   e o básico: login de loja, salvar tratativa, painel geral.
+2. **Numerar a versão**: em `core\comum.py`, aumente `VERSAO` (ex.: `1.1.0` → `1.1.1` correção,
+   `1.2.0` funcionalidade nova) e escreva o que mudou no topo de `VERSOES.md`.
+3. **Gerar o envio**: `python preparar_envio.py`. Ele monta `envio_github` e guarda uma cópia da versão em
+   `versoes\gestao-bases-lojas_vX.Y.Z.zip` (para voltar atrás).
+4. **Escolher o horário**: o app reinicia ao receber o envio e perde no máximo os registros dos últimos 5 segundos.
+   Prefira horário de pouco uso (almoço, depois das 18h).
+5. **Enviar**: GitHub → *Add file → Upload files* → arrastar o conteúdo de `envio_github`.
+   Mensagem do commit: `v1.1.1 - o que mudou`.
+6. **Conferir em 2 minutos**: abra o app online, veja na barra lateral se a versão é a nova,
+   entre como uma loja de teste ou como admin e faça um teste rápido.
+7. **Se deu problema, voltar atrás**: descompacte o zip da versão anterior (em `versoes\`) e envie o conteúdo
+   dele do mesmo jeito (passo 5). O app volta como estava; os dados da planilha não são afetados.
+
+Cuidados:
+- **Mudança de estrutura da planilha** (coluna nova numa aba) precisa de atenção especial: teste com uma cópia
+  da planilha de produção antes (Arquivo → Fazer uma cópia, compartilhar com a conta de serviço e apontar o teste
+  para ela).
+- **Não edite direto no site do GitHub** sem copiar a mudança para o `M:`; o próximo envio desfaria a edição.
+- **Não edite à mão** as abas da planilha de produção com o app no ar, principalmente `tratativas`.
 
 ## Alternativa: rodar na máquina dedicada (se TI/LGPD não liberar o Streamlit Cloud)
 

@@ -1,0 +1,26 @@
+# Histórico de versões
+
+Uma entrada por envio ao GitHub, a mais nova em cima. A versão é a mesma de `VERSAO` em `core/comum.py`
+e aparece na barra lateral do sistema, para conferir o que está no ar.
+
+Numeração `X.Y.Z`: **Z** = correção, **Y** = funcionalidade nova, **X** = mudança que exige ação
+(ex.: nova coluna na planilha, novo campo no Secrets).
+
+## 1.2.0 — 03/12/2026
+- Novo perfil **DIRETORIA** (criar em Administração → Usuários): só visualização, todas as lojas,
+  sem Carregar base nem Administração.
+- Nova página **Visão estratégica** (Diretoria e Admin): resumo com lojas ativas, consultores ativos,
+  dias até o 1º contato e carteira em aberto; funil da base; situação dos clientes e motivos de perda;
+  comparativo por regional, coordenação e loja; gráfico esforço × resultado; destaques (top/bottom);
+  evolução semanal; comparação entre bases; produtividade por consultor; resumo em Excel (sem dados de clientes).
+- `configurar_teste.py`: monta o secrets.toml local com a conta de serviço e a planilha de teste.
+- Sem mudança na planilha nem no Secrets do Streamlit Cloud.
+
+## 1.1.0 — 03/12/2026
+- Cadastro de consultores atualizado semanalmente: prazo informado passou de 1–2 para até 5 dias.
+- Tela de consultores mostra o formato do arquivo e avisa código de loja que não existe nas bases.
+- Modelo `exemplo/modelo_consultores.xlsx`.
+- Versão na barra lateral e faixa vermelha "AMBIENTE DE TESTE" quando o `secrets.toml` tem `ambiente = "teste"`.
+
+## 1.0.0 — 03/12/2026
+- Primeira publicação no Streamlit Cloud com Google Sheets.

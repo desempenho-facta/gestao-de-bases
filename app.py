@@ -4,8 +4,8 @@ Rodar local:  streamlit run app.py
 """
 import streamlit as st
 
-from core.comum import RAIZ, cabecalho, estilo, gerar_token, ler_token, repo, usuario
-from paginas import admin, carregar_base, loja_base, loja_painel, painel_geral
+from core.comum import RAIZ, VERSAO, cabecalho, eh_teste, estilo, gerar_token, ler_token, repo, usuario
+from paginas import admin, carregar_base, diretoria, loja_base, loja_painel, painel_geral
 
 from PIL import Image  # noqa: E402  (caminho de rede M:\ não é aceito como page_icon; passa a imagem)
 
@@ -66,6 +66,7 @@ def main():
             st.session_state.clear()
             st.query_params.clear()
             st.rerun()
+        st.caption(f"Versão {VERSAO}" + ("  ·  **AMBIENTE DE TESTE**" if eh_teste() else ""))
 
     if u["perfil"] == "LOJA":
         paginas = [
@@ -74,16 +75,25 @@ def main():
         ]
     elif u["perfil"] in ("COORDENADOR", "REGIONAL"):
         paginas = [st.Page(painel_geral.pagina, title="Painel das lojas", icon="📊", url_path="painel", default=True)]
-    else:
+    elif u["perfil"] == "DIRETORIA":
+        paginas = [
+            st.Page(diretoria.pagina, title="Visão estratégica", icon="🧭", url_path="estrategica", default=True),
+            st.Page(painel_geral.pagina, title="Painel das lojas", icon="📊", url_path="painel"),
+        ]
+    elif u["perfil"] == "ADMIN":
         paginas = {
             "Acompanhamento": [
                 st.Page(painel_geral.pagina, title="Painel das lojas", icon="📊", url_path="painel", default=True),
+                st.Page(diretoria.pagina, title="Visão estratégica", icon="🧭", url_path="estrategica"),
             ],
             "Gestão": [
                 st.Page(carregar_base.pagina, title="Carregar base", icon="📤", url_path="carregar"),
                 st.Page(admin.pagina, title="Administração", icon="⚙️", url_path="admin"),
             ],
         }
+    else:
+        st.error("Perfil de acesso não reconhecido. Fale com a Monitoria.")
+        return
     st.navigation(paginas).run()
 
 

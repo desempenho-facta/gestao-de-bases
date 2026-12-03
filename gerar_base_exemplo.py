@@ -33,3 +33,16 @@ saida = Path(__file__).parent / "exemplo" / "base_exemplo.xlsx"
 saida.parent.mkdir(exist_ok=True)
 pd.DataFrame(linhas).to_excel(saida, index=False)
 print(f"{len(linhas)} clientes em {saida}")
+
+# modelo do cadastro de consultores (Administração → Consultores): 2 consultores por loja de teste
+consultores = []
+cod_consultor = 8700
+for loja in sorted({l["COD_LOJA"] for l in linhas}):
+    for _ in range(2):
+        cod_consultor += 1
+        consultores.append({"COD_CONSULTOR": cod_consultor,
+                            "NOME_CONSULTOR": f"{random.choice(NOMES)} {random.choice(SOBRENOMES)}",
+                            "COD_LOJA": loja})
+saida_c = saida.parent / "modelo_consultores.xlsx"
+pd.DataFrame(consultores).to_excel(saida_c, index=False)
+print(f"{len(consultores)} consultores em {saida_c}")
