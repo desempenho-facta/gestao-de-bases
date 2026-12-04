@@ -101,6 +101,49 @@ def _campanhas(r):
         r.salvar_tabela("campanhas", ed[TABELAS["campanhas"]])
         st.success("Salvo.")
 
+    if msg := st.session_state.pop("msg_exclusao", None):
+        st.success(msg)
+    with st.expander("Excluir base ou zerar histórico (apaga da planilha, sem volta)"):
+        _excluir_base(r, c)
+
+
+def _excluir_base(r, camps: pd.DataFrame):
+    rot = {row.id_campanha: f"{row.nome} · carregada em {row.data_carga[:10]} · {row.qtd_clientes} clientes"
+           for row in camps.itertuples()}
+    id_camp = st.selectbox("Base", list(rot), format_func=rot.get, index=None, key="exc_camp",
+                           placeholder="Escolha a base")
+    if not id_camp:
+        return
+    acao = st.radio("O que fazer", ["Excluir a base inteira", "Só zerar o histórico de tratativas"],
+                    key="exc_acao", captions=[
+                        "Apaga os clientes, as tratativas e a própria base. Some de todas as telas e painéis.",
+                        "A base continua; todos os clientes voltam para NÃO TRABALHADO.",
+                    ])
+    so_trat = acao.startswith("Só")
+    cli = r.tabela("clientes")
+    cli = cli[cli["id_campanha"] == id_camp]
+    trat = r.tabela("tratativas")
+    trat = trat[trat["id_campanha"] == id_camp]
+    st.warning(f"Vai apagar da planilha: **{len(trat):,} tratativas**".replace(",", ".")
+               + ("" if so_trat else f" e **{len(cli):,} clientes**".replace(",", "."))
+               + ". Não tem como desfazer. Os logins das lojas continuam.")
+
+    st.download_button("1. Baixar cópia de segurança (Excel)", para_excel({"clientes": cli, "tratativas": trat}),
+                       f"copia_base_{id_camp}.xlsx", key="exc_copia",
+                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    nome = camps.loc[camps["id_campanha"] == id_camp, "nome"].iat[0]
+    digitado = st.text_input(f"2. Para confirmar, digite o nome da base: **{nome}**", key="exc_nome")
+    if st.button("3. " + ("Zerar histórico" if so_trat else "Excluir base"), type="primary",
+                 disabled=digitado.strip() != nome.strip()):
+        with st.spinner("Apagando da planilha..."):
+            n = r.excluir_campanha(id_camp, so_tratativas=so_trat)
+        st.session_state["msg_exclusao"] = (
+            f"Apagado da planilha: {n.get('tratativas', 0)} tratativa(s)"
+            + ("" if so_trat else f", {n.get('clientes', 0)} cliente(s) e a base '{nome}'") + ".")
+        for k in ("exc_camp", "exc_nome"):
+            st.session_state.pop(k, None)
+        st.rerun()
+
 
 def _usuarios(r):
     u = r.tabela("usuarios")

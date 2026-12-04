@@ -90,8 +90,8 @@ def pagina():
                "Ligou de novo e o status é o mesmo? Marque **Nova tent.** Depois clique em "
                "**Salvar tratativas**: cada linha salva conta como uma tentativa.")
 
-    def _br(d: str) -> str:  # 2026-12-05 -> 05/12/2026
-        return f"{d[8:10]}/{d[5:7]}/{d[:4]}" if len(d) >= 10 else ""
+    def _iso(s: pd.Series) -> pd.Series:  # data (ou vazio) -> "AAAA-MM-DD" (ou "")
+        return pd.to_datetime(s, errors="coerce").dt.strftime("%Y-%m-%d").fillna("")
 
     tabela = pd.DataFrame({
         "id_cliente": vis["id_cliente"],
@@ -103,7 +103,7 @@ def pagina():
         "status": vis["status_atual"],
         "repetir": False,
         "obs": "",
-        "retorno": vis["data_retorno"].map(_br),
+        "retorno": pd.to_datetime(vis["data_retorno"], format="%Y-%m-%d", errors="coerce"),
         "tentativas": vis["tentativas"],
         "ultima": vis["ultima_tratativa"].str[:16],
     }).reset_index(drop=True)
@@ -145,9 +145,9 @@ def pagina():
                     help="Marque para registrar outra tentativa com o MESMO status "
                          "(ex.: ligou de novo e continuou sem contato)."),
                 "obs": st.column_config.TextColumn("Observação", width="medium", max_chars=300),
-                "retorno": st.column_config.TextColumn(
-                    "Retornar em", width="small", validate=r"^(\d{2}/\d{2}/\d{4})?$",
-                    help="DD/MM/AAAA. Obrigatório para agendamento, negociação e retorno."),
+                "retorno": st.column_config.DateColumn(
+                    "Retornar em", format="DD/MM/YYYY", width="small",
+                    help="Clique para abrir o calendário. Obrigatório para agendamento, negociação e retorno."),
                 "tentativas": st.column_config.NumberColumn("Tent.", width="small"),
                 "ultima": "Última tratativa",
             },
@@ -155,13 +155,13 @@ def pagina():
         salvar = st.form_submit_button("Salvar tratativas", type="primary")
 
     if salvar:
-        ed = editado.fillna({"obs": "", "retorno": "", "status": ""})
+        ed = editado.fillna({"obs": "", "status": ""})
         ed["obs"] = ed["obs"].astype(str).str.strip()
-        ed["retorno"] = ed["retorno"].astype(str).str.strip()
+        ed["retorno"] = _iso(ed["retorno"])
         mudou = ((ed["status"] != original["status"]) | ed["repetir"].fillna(False).astype(bool)
-                 | (ed["obs"] != "") | (ed["retorno"] != original["retorno"]))
+                 | (ed["obs"] != "") | (ed["retorno"] != _iso(original["retorno"])))
         feitos = ed[mudou].copy()
-        feitos["data"] = pd.to_datetime(feitos["retorno"], format="%d/%m/%Y", errors="coerce")
+        feitos["data"] = pd.to_datetime(feitos["retorno"], format="%Y-%m-%d", errors="coerce")
         validos = set(ativos["status"])
 
         def _nomes(df):
@@ -169,8 +169,8 @@ def pagina():
 
         sem_status = feitos[~feitos["status"].isin(validos)]
         sem_data = feitos[feitos["status"].isin(exige) & feitos["data"].isna()]
-        data_ruim = feitos[feitos["status"].isin(exige) & (feitos["retorno"] != "")
-                           & (feitos["data"].isna() | (feitos["data"] < pd.Timestamp(date.today())))]
+        data_ruim = feitos[feitos["status"].isin(exige) & feitos["data"].notna()
+                           & (feitos["data"] < pd.Timestamp(date.today()))]
         if feitos.empty:
             st.warning("Nenhuma alteração. Troque o **Status** do cliente (ou marque **Nova tentativa**) "
                        "e salve de novo.")
@@ -179,7 +179,7 @@ def pagina():
         elif not sem_status.empty:
             st.error("Escolha um status válido para: " + _nomes(sem_status))
         elif not data_ruim.empty:
-            st.error("Data de retorno inválida ou já passou (use DD/MM/AAAA, de hoje em diante): " + _nomes(data_ruim))
+            st.error("A data de retorno já passou. Escolha uma data de hoje em diante para: " + _nomes(data_ruim))
         elif not sem_data.empty:
             st.error("Estes clientes estão com status que exige data de retorno: " + _nomes(sem_data))
         else:

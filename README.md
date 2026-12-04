@@ -25,7 +25,8 @@ Não usa banco de dados: grava em **Google Sheets** (produção) ou em **CSV** n
    Exporta tudo em Excel para cruzar com a conversão real.
 
 Várias bases podem ficar ativas ao mesmo tempo. Encerrar uma base (Administração → Bases) tira ela da tela da loja,
-mas o histórico continua no painel.
+mas o histórico continua no painel. Para apagar de vez (teste, base errada), use **Excluir base ou zerar histórico**
+na mesma tela: baixa a cópia de segurança, digita o nome da base e confirma. Não precisa mexer na planilha.
 
 ## Rodar no computador (teste)
 

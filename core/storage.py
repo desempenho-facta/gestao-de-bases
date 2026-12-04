@@ -128,8 +128,13 @@ class GSheetsStorage:
         df = _normalizar(df, tabela)
         ws = self._aba(tabela)
         valores = [TABELAS[tabela]] + df.values.tolist()
+        linhas = max(len(valores), 2)
         with self._lock:
-            ws.clear()
-            ws.resize(rows=max(len(valores), 2), cols=len(TABELAS[tabela]))
+            # grava por cima e só depois corta as linhas que sobraram: a aba nunca fica vazia no meio do caminho
+            if ws.row_count < linhas:
+                ws.resize(rows=linhas)
             for i in range(0, len(valores), self.LOTE):
                 ws.update(valores[i : i + self.LOTE], f"A{i + 1}", value_input_option="RAW")
+            if len(valores) < 2:
+                ws.batch_clear([f"A2:{chr(64 + len(TABELAS[tabela]))}2"])
+            ws.resize(rows=linhas, cols=len(TABELAS[tabela]))

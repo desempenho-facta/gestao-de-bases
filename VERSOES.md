@@ -6,6 +6,20 @@ e aparece na barra lateral do sistema, para conferir o que está no ar.
 Numeração `X.Y.Z`: **Z** = correção, **Y** = funcionalidade nova, **X** = mudança que exige ação
 (ex.: nova coluna na planilha, novo campo no Secrets).
 
+## 1.3.1 — 04/12/2026
+- Minha base: **Retornar em** volta a ter o calendário (continua vindo preenchida com a data já marcada).
+  Cliente sem data aparece com "None" em cinza nessa coluna (é como o Streamlit mostra data vazia).
+- Muda `paginas/loja_base.py`, `core/comum.py` e este arquivo.
+
+## 1.3.0 — 04/12/2026
+- Administração → Bases → **Excluir base ou zerar histórico**: apaga direto da planilha
+  (clientes + tratativas + a base, ou só as tratativas). Pede para baixar a cópia de segurança em Excel e
+  digitar o nome da base. Os logins das lojas continuam.
+- Regravação de abas mais segura: grava por cima e só depois corta as linhas que sobraram
+  (a aba não fica vazia se a conexão cair no meio).
+- Muda `core/repo.py`, `core/storage.py`, `paginas/admin.py`, `core/comum.py` e este arquivo.
+  Sem mudança na estrutura da planilha nem no Secrets.
+
 ## 1.2.3 — 04/12/2026
 - Colunas a mais da base (produto, margem etc., escolhidas na carga) aparecem na tabela **Minha base**,
   só leitura, depois de "Retornar em", e no Excel do **Painel das lojas** (aba status_clientes),

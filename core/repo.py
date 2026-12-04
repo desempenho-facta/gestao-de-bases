@@ -174,6 +174,27 @@ class Repo:
                     self.pendentes = lote + self.pendentes
                 raise
 
+    def excluir_campanha(self, id_camp: str, so_tratativas: bool = False) -> dict[str, int]:
+        """Apaga de vez uma base: tratativas, clientes e a linha da campanha (ou só as tratativas).
+        Lê cada aba do armazenamento antes de regravar, para não perder o que já foi gravado.
+        Devolve quantas linhas saíram de cada aba."""
+        tabelas = ["tratativas"] if so_tratativas else ["tratativas", "clientes", "campanhas"]
+        removidas = {}
+        with self.lock:  # segura novos registros enquanto regrava
+            self.pendentes = [e for e in self.pendentes if e["id_campanha"] != id_camp]
+            for nome in tabelas:
+                df = self.s.ler(nome)
+                fica = df[df["id_campanha"] != id_camp]
+                removidas[nome] = len(df) - len(fica)
+                if removidas[nome]:
+                    self.s.sobrescrever(nome, fica)
+                if nome == "tratativas":  # memória = gravado + o que ainda está na fila
+                    extra = pd.DataFrame(self.pendentes + self.em_voo, columns=TABELAS["tratativas"])
+                    extra = extra[extra["id_campanha"] != id_camp]
+                    fica = pd.concat([fica, extra], ignore_index=True).drop_duplicates("id_evento")
+                self.t[nome] = fica.reset_index(drop=True)
+        return removidas
+
     def fila(self) -> int:
         with self.lock:
             return len(self.pendentes) + len(self.em_voo)
