@@ -107,8 +107,46 @@ def _campanhas(r):
 
     if msg := st.session_state.pop("msg_exclusao", None):
         st.success(msg)
+    with st.expander("Corrigir coluna de uma base já carregada (ex.: CPF que ficou no fim da tabela)"):
+        _corrigir_coluna(r, c)
     with st.expander("Excluir base ou zerar histórico (apaga da planilha, sem volta)"):
         _excluir_base(r, c)
+
+
+def _corrigir_coluna(r, camps: pd.DataFrame):
+    from core.metricas import expandir_extras
+
+    st.caption("Quando a coluna do CPF (ou de um telefone) não foi reconhecida na carga, ela vai para as "
+               "colunas a mais e aparece no fim da tabela. Aqui ela é movida para o campo certo, sem recarregar "
+               "a base e sem perder as tratativas.")
+    rot = {row.id_campanha: f"{row.nome} · carregada em {row.data_carga[:10]}" for row in camps.itertuples()}
+    id_camp = st.selectbox("Base", list(rot), format_func=rot.get, index=None, key="cor_camp",
+                           placeholder="Escolha a base")
+    if not id_camp:
+        return
+    cli = r.tabela("clientes")
+    cli = cli[cli["id_campanha"] == id_camp]
+    ex = expandir_extras(cli)
+    if ex.empty or not len(ex.columns):
+        st.info("Esta base não tem colunas a mais.")
+        return
+    a, b = st.columns(2)
+    coluna = a.selectbox("Coluna que está no fim da tabela", list(ex.columns), key="cor_col")
+    campos = {"documento": "CPF", "telefone1": "Telefone 1", "telefone2": "Telefone 2", "telefone3": "Telefone 3"}
+    campo = b.selectbox("Mover para o campo", list(campos), format_func=campos.get, key="cor_campo")
+    previa = pd.DataFrame({"Cliente": cli["nome"], f"{campos[campo]} hoje": cli[campo],
+                           f"{coluna} (vai para {campos[campo]})": ex[coluna]}).head(8)
+    st.dataframe(previa, hide_index=True, width="stretch")
+    preenchidos = (ex[coluna].str.strip() != "").sum()
+    st.caption(f"{preenchidos} de {len(cli)} clientes têm valor em '{coluna}'. O valor atual de "
+               f"{campos[campo]} desses clientes será substituído.")
+    if st.button(f"Mover '{coluna}' para {campos[campo]}", type="primary", key="cor_ok"):
+        with st.spinner("Gravando na planilha..."):
+            n = r.corrigir_campo(id_camp, campo, coluna)
+        st.session_state["msg_exclusao"] = f"{n} cliente(s) corrigido(s): '{coluna}' agora é {campos[campo]}."
+        for k in ("cor_camp", "cor_col", "cor_campo"):
+            st.session_state.pop(k, None)
+        st.rerun()
 
 
 def _excluir_base(r, camps: pd.DataFrame):

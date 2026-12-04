@@ -6,6 +6,21 @@ e aparece na barra lateral do sistema, para conferir o que está no ar.
 Numeração `X.Y.Z`: **Z** = correção, **Y** = funcionalidade nova, **X** = mudança que exige ação
 (ex.: nova coluna na planilha, novo campo no Secrets).
 
+## 1.5.0 — 04/12/2026
+- **Observação "não salvava"**: em cliente com retorno vencido (agendamento/negociação), incluir só a
+  observação exigia data nova e o erro aparecia embaixo da tabela. Agora a data vencida só é barrada se a
+  pessoa mudar a data ou o status; e as mensagens do salvar aparecem **em cima** da tabela.
+- Coluna **Observação** mostra a última observação registrada; escrever por cima grava uma nova.
+- Botão **Salvar tratativas** também em cima da tabela.
+- **CPF** logo depois do nome do cliente (antes ficava na última coluna).
+- Administração → Bases → **Corrigir coluna de uma base já carregada**: move para CPF/telefone uma
+  coluna que não foi reconhecida na carga, sem recarregar a base e sem perder tratativas.
+- Nova página **Clientes** (Coordenador, Regional, Diretoria e Admin): lista cliente a cliente, só leitura,
+  com filtros por base, regional, coordenador, loja, status e busca; ficha com histórico; Excel da lista
+  (download registrado em Administração → Sistema).
+- Muda `app.py`, `core/metricas.py`, `core/repo.py`, `core/comum.py`, `paginas/loja_base.py`,
+  `paginas/admin.py`, nova `paginas/clientes.py`, e este arquivo. Planilha e Secrets não mudam.
+
 ## 1.4.0 — 04/12/2026
 - **Canal da base**: Loja ou Call Center, escolhido na carga (e corrigível em Administração → Bases).
   Bases antigas contam como Loja. Logins seguem iguais.

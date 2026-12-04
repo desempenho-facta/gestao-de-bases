@@ -195,6 +195,32 @@ class Repo:
                 self.t[nome] = fica.reset_index(drop=True)
         return removidas
 
+    def corrigir_campo(self, id_camp: str, campo: str, coluna_extra: str) -> int:
+        """Base já carregada com uma coluna no lugar errado (ex.: CPF foi parar nas colunas a mais):
+        copia `coluna_extra` (dentro de extras) para `campo` (documento/telefone) e tira de extras.
+        Devolve quantos clientes foram corrigidos."""
+        import re
+
+        def _mover(txt: str):
+            ex = extras_para_dict(txt)
+            valor = str(ex.pop(coluna_extra, "") or "")
+            return valor, (json.dumps(ex, ensure_ascii=False) if ex else "")
+
+        with self.lock:
+            df = self.s.ler("clientes")
+            m = df["id_campanha"] == id_camp
+            mov = df.loc[m, "extras"].map(_mover)
+            valor = mov.str[0].map(lambda v: re.sub(r"\D", "", re.sub(r"\.0$", "", v)))
+            if campo == "documento":  # CPF que perdeu o zero à esquerda no Excel
+                valor = valor.where(~valor.str.len().between(8, 10), valor.str.zfill(11))
+            tem = valor != ""
+            idx = valor[tem].index
+            df.loc[idx, campo] = valor[tem]
+            df.loc[m, "extras"] = mov.str[1]
+            self.s.sobrescrever("clientes", df)
+            self.t["clientes"] = df.reset_index(drop=True)
+        return len(idx)
+
     def fila(self) -> int:
         with self.lock:
             return len(self.pendentes) + len(self.em_voo)

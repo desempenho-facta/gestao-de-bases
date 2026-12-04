@@ -163,6 +163,15 @@ def atividade_diaria(tratativas: pd.DataFrame, ids: pd.Series, dias: int = 30) -
     return g.reindex(pd.date_range(inicio, pd.Timestamp(agora().date())), fill_value=0).rename_axis("dia")
 
 
+def ultima_observacao(tratativas: pd.DataFrame, ids: pd.Series) -> pd.Series:
+    """Última observação NÃO vazia de cada cliente (índice = id_cliente)."""
+    t = tratativas[tratativas["id_cliente"].isin(ids) & (tratativas["observacao"].str.strip() != "")]
+    if t.empty:
+        return pd.Series(dtype=str)
+    return t.sort_values("data_hora", kind="stable").drop_duplicates("id_cliente", keep="last") \
+            .set_index("id_cliente")["observacao"]
+
+
 def expandir_extras(df: pd.DataFrame, reservados=()) -> pd.DataFrame:
     """Abre a coluna 'extras' (JSON das colunas a mais da base) em uma coluna para cada campo,
     na ordem em que aparecem. Nome que já existe em `reservados` ganha o sufixo ' (base)'."""

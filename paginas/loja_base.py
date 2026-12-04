@@ -7,7 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from core.comum import cabecalho, escolher_campanha, escopo_clientes, repo, usuario
-from core.metricas import estado_atual, expandir_extras
+from core.metricas import estado_atual, expandir_extras, ultima_observacao
 from core.repo import NAO_TRABALHADO, extras_para_dict
 
 FILAS = {
@@ -87,8 +87,9 @@ def pagina():
     ).sort_values(["_p", "tentativas", "ultima_tratativa"])
 
     st.caption(f"{len(vis)} clientes nesta lista. Para tabular, clique no **Status** do cliente e troque. "
-               "Ligou de novo e o status é o mesmo? Marque **Nova tent.** Depois clique em "
-               "**Salvar tratativas**: cada linha salva conta como uma tentativa.")
+               "Ligou de novo e o status é o mesmo? Marque **Nova tent.** A **Observação** mostra a última "
+               "registrada: escreva por cima para uma nova. Depois clique em **Salvar tratativas** "
+               "(em cima ou embaixo da tabela): cada linha salva conta como uma tentativa.")
 
     def _iso(s: pd.Series) -> pd.Series:  # data (ou vazio) -> "AAAA-MM-DD" (ou "")
         return pd.to_datetime(s, errors="coerce").dt.strftime("%Y-%m-%d").fillna("")
@@ -102,7 +103,7 @@ def pagina():
         "telefone3": vis["telefone3"],
         "status": vis["status_atual"],
         "repetir": False,
-        "obs": "",
+        "obs": vis["id_cliente"].map(ultima_observacao(r.tabela("tratativas"), vis["id_cliente"])).fillna(""),
         "retorno": pd.to_datetime(vis["data_retorno"], format="%Y-%m-%d", errors="coerce"),
         "tentativas": vis["tentativas"],
         "ultima": vis["ultima_tratativa"].str[:16],
@@ -122,16 +123,18 @@ def pagina():
     opcoes = [NAO_TRABALHADO] + opcoes + sorted(set(tabela["status"]) - set(opcoes) - {NAO_TRABALHADO})
 
     versao = st.session_state.setdefault("versao_editor", 0)
+    aviso = st.container()  # mensagens do salvar aparecem aqui, em cima da tabela (base longa: ninguém rola até o fim)
     with st.form("form_tratativas", border=False):
+        salvar_topo = st.form_submit_button("Salvar tratativas", type="primary", key="salvar_topo")
         editado = st.data_editor(
             tabela,
             key=f"ed_{id_camp}_{fila}_{versao}",
             hide_index=True,
             width="stretch",
             height=min(38 + 35 * len(tabela), 560),
-            column_order=[c for c in ["nome", "telefone1", "telefone2", "telefone3", "status", "repetir",
-                                      "obs", "retorno"] if c in tabela.columns]
-                         + ["ult_consultor", "ultima"] + list(extras.columns) + ["tentativas", "documento"],
+            column_order=[c for c in ["nome", "documento", "telefone1", "telefone2", "telefone3", "status",
+                                      "repetir", "obs", "retorno"] if c in tabela.columns]
+                         + ["ult_consultor", "ultima"] + list(extras.columns) + ["tentativas"],
             disabled=[c for c in tabela.columns if c not in ("status", "repetir", "obs", "retorno")],
             column_config={
                 "nome": st.column_config.TextColumn("Cliente", width="medium"),
@@ -146,7 +149,9 @@ def pagina():
                     "Nova tent.", width="small",
                     help="Marque para registrar outra tentativa com o MESMO status "
                          "(ex.: ligou de novo e continuou sem contato)."),
-                "obs": st.column_config.TextColumn("Observação", width="medium", max_chars=300),
+                "obs": st.column_config.TextColumn(
+                    "Observação", width="medium", max_chars=300,
+                    help="Mostra a última observação registrada. Para registrar uma nova, escreva por cima e salve."),
                 "retorno": st.column_config.DateColumn(
                     "Retornar em", format="DD/MM/YYYY", width="small",
                     help="Clique para abrir o calendário. Obrigatório para agendamento, negociação e retorno."),
@@ -157,14 +162,15 @@ def pagina():
                     help="Quem salvou a última tratativa deste cliente (código – nome do cadastro)."),
             },
         )
-        salvar = st.form_submit_button("Salvar tratativas", type="primary")
+        salvar = st.form_submit_button("Salvar tratativas", type="primary", key="salvar_fim") or salvar_topo
 
     if salvar:
         ed = editado.fillna({"obs": "", "status": ""})
         ed["obs"] = ed["obs"].astype(str).str.strip()
+        ed["obs_nova"] = ed["obs"] != original["obs"].astype(str).str.strip()
         ed["retorno"] = _iso(ed["retorno"])
         mudou = ((ed["status"] != original["status"]) | ed["repetir"].fillna(False).astype(bool)
-                 | (ed["obs"] != "") | (ed["retorno"] != _iso(original["retorno"])))
+                 | ed["obs_nova"] | (ed["retorno"] != _iso(original["retorno"])))
         feitos = ed[mudou].copy()
         feitos["data"] = pd.to_datetime(feitos["retorno"], format="%Y-%m-%d", errors="coerce")
         validos = set(ativos["status"])
@@ -174,24 +180,29 @@ def pagina():
 
         sem_status = feitos[~feitos["status"].isin(validos)]
         sem_data = feitos[feitos["status"].isin(exige) & feitos["data"].isna()]
-        data_ruim = feitos[feitos["status"].isin(exige) & feitos["data"].notna()
+        # data passada só é barrada se a pessoa MUDOU a data ou o status; só incluir observação/nova tentativa
+        # num cliente com retorno vencido mantém a data que já estava
+        data_mexida = ((ed["retorno"] != _iso(original["retorno"])) | (ed["status"] != original["status"]))[mudou]
+        data_ruim = feitos[feitos["status"].isin(exige) & feitos["data"].notna() & data_mexida
                            & (feitos["data"] < pd.Timestamp(date.today()))]
         if feitos.empty:
-            st.warning("Nenhuma alteração. Troque o **Status** do cliente (ou marque **Nova tentativa**) "
-                       "e salve de novo.")
+            aviso.warning("Nenhuma alteração. Troque o **Status** do cliente (ou marque **Nova tent.**) "
+                          "e salve de novo.")
         elif not consultor:
-            st.error("Informe na barra lateral o **código do consultor** (só números) antes de salvar.")
+            aviso.error("Informe na barra lateral o **código do consultor** (só números) antes de salvar.")
         elif not sem_status.empty:
-            st.error("Escolha um status válido para: " + _nomes(sem_status))
+            aviso.error("**Nada foi salvo.** Escolha um status válido para: " + _nomes(sem_status))
         elif not data_ruim.empty:
-            st.error("A data de retorno já passou. Escolha uma data de hoje em diante para: " + _nomes(data_ruim))
+            aviso.error("**Nada foi salvo.** A data de retorno escolhida já passou. Escolha de hoje em diante "
+                        "para: " + _nomes(data_ruim))
         elif not sem_data.empty:
-            st.error("Estes clientes estão com status que exige data de retorno: " + _nomes(sem_data))
+            aviso.error("**Nada foi salvo.** Estes clientes estão com status que exige data de retorno: "
+                        + _nomes(sem_data))
         else:
             linhas = [{
                 "id_cliente": row.id_cliente, "id_campanha": id_camp, "loja_cod": u["escopo"]
                 if u.get("perfil") == "LOJA" else cli.loc[cli["id_cliente"] == row.id_cliente, "loja_cod"].iat[0],
-                "status": row.status, "observacao": row.obs,
+                "status": row.status, "observacao": row.obs if row.obs_nova else "",
                 "data_retorno": "" if row.status not in exige or pd.isna(row.data)
                 else row.data.strftime("%Y-%m-%d"),
             } for row in feitos.itertuples()]
@@ -204,10 +215,15 @@ def pagina():
         st.toast(msg, icon="✅")
 
     st.divider()
+    ficha_cliente(r, est, vis)
+
+
+def ficha_cliente(r, est: pd.DataFrame, vis: pd.DataFrame, chave: str = "ficha") -> None:
+    """Dados do cliente (inclusive colunas extras) e histórico de tratativas."""
     st.subheader("Ficha do cliente")
     opcoes = vis["id_cliente"].tolist()
     nomes = dict(zip(vis["id_cliente"], vis["nome"] + "  ·  " + vis["documento"]))
-    escolhido = st.selectbox("Cliente", opcoes, format_func=nomes.get, index=None,
+    escolhido = st.selectbox("Cliente", opcoes, format_func=nomes.get, index=None, key=chave,
                              placeholder="Escolha um cliente para ver dados e histórico")
     if escolhido:
         reg = est[est["id_cliente"] == escolhido].iloc[0]
