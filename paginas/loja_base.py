@@ -106,6 +106,8 @@ def pagina():
         "retorno": pd.to_datetime(vis["data_retorno"], format="%Y-%m-%d", errors="coerce"),
         "tentativas": vis["tentativas"],
         "ultima": vis["ultima_tratativa"].str[:16],
+        "ult_consultor": vis["consultor"].map(
+            lambda c, n=r.nomes_consultores(): f"{c} – {n[c]}" if c in n else c),
     }).reset_index(drop=True)
     tabela["status"] = tabela["status"].astype("object")
     for col in ["telefone2", "telefone3"]:
@@ -129,7 +131,7 @@ def pagina():
             height=min(38 + 35 * len(tabela), 560),
             column_order=[c for c in ["nome", "telefone1", "telefone2", "telefone3", "status", "repetir",
                                       "obs", "retorno"] if c in tabela.columns]
-                         + list(extras.columns) + ["tentativas", "ultima", "documento"],
+                         + ["ult_consultor", "ultima"] + list(extras.columns) + ["tentativas", "documento"],
             disabled=[c for c in tabela.columns if c not in ("status", "repetir", "obs", "retorno")],
             column_config={
                 "nome": st.column_config.TextColumn("Cliente", width="medium"),
@@ -150,6 +152,9 @@ def pagina():
                     help="Clique para abrir o calendário. Obrigatório para agendamento, negociação e retorno."),
                 "tentativas": st.column_config.NumberColumn("Tent.", width="small"),
                 "ultima": "Última tratativa",
+                "ult_consultor": st.column_config.TextColumn(
+                    "Último consultor", width="medium",
+                    help="Quem salvou a última tratativa deste cliente (código – nome do cadastro)."),
             },
         )
         salvar = st.form_submit_button("Salvar tratativas", type="primary")

@@ -16,7 +16,8 @@ import pandas as pd
 TABELAS: dict[str, list[str]] = {
     "usuarios": ["login", "senha_hash", "perfil", "escopo", "nome", "ativo", "criado_em"],
     "status": ["ordem", "status", "grupo", "conta_contato", "convertido", "final", "exige_retorno", "ativo"],
-    "campanhas": ["id_campanha", "nome", "descricao", "data_carga", "carregado_por", "qtd_clientes", "ativa"],
+    "campanhas": ["id_campanha", "nome", "descricao", "data_carga", "carregado_por", "qtd_clientes", "ativa",
+                  "canal"],  # canal: LOJA (vazio = LOJA) ou CALL CENTER
     "clientes": [
         "id_cliente", "id_campanha", "loja_cod", "loja_nome", "coordenador", "regional",
         "nome", "documento", "telefone1", "telefone2", "telefone3", "extras",
@@ -26,6 +27,8 @@ TABELAS: dict[str, list[str]] = {
         "id_evento", "data_hora", "id_cliente", "id_campanha", "loja_cod",
         "status", "observacao", "data_retorno", "consultor", "usuario",
     ],
+    # quem baixou base com dados de clientes (arquivo do discador)
+    "downloads": ["data_hora", "login", "perfil", "id_campanha", "nome_base", "qtd_clientes", "filtro"],
 }
 
 
@@ -68,6 +71,12 @@ class LocalStorage:
         arq = self._arq(tabela)
         with self._lock:
             novo = not arq.exists()
+            if not novo:  # arquivo de versão anterior, com menos colunas: regrava no formato atual
+                with open(arq, encoding="utf-8-sig") as f:
+                    cab = f.readline().strip().split(",")
+                if cab != TABELAS[tabela]:
+                    antigo = pd.read_csv(arq, dtype=str, keep_default_na=False, encoding="utf-8-sig")
+                    _normalizar(antigo, tabela).to_csv(arq, index=False, encoding="utf-8-sig")
             df.to_csv(arq, mode="a", header=novo, index=False, encoding="utf-8-sig")
 
     def sobrescrever(self, tabela: str, df: pd.DataFrame) -> None:
@@ -96,11 +105,18 @@ class GSheetsStorage:
             return self._abas[tabela]
         import gspread
 
+        cols = TABELAS[tabela]
         try:
             ws = self._sh.worksheet(tabela)
+            cab = [c for c in ws.row_values(1) if c != ""]
+            if cab != cols and cab == cols[: len(cab)]:
+                # aba de versão anterior: acrescenta no cabeçalho as colunas novas (sempre no fim)
+                if ws.col_count < len(cols):
+                    ws.resize(cols=len(cols))
+                ws.update([cols], "A1", value_input_option="RAW")
         except gspread.WorksheetNotFound:
-            ws = self._sh.add_worksheet(title=tabela, rows=1, cols=len(TABELAS[tabela]))
-            ws.update([TABELAS[tabela]], "A1", value_input_option="RAW")
+            ws = self._sh.add_worksheet(title=tabela, rows=1, cols=len(cols))
+            ws.update([cols], "A1", value_input_option="RAW")
         self._abas[tabela] = ws
         return ws
 

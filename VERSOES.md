@@ -6,6 +6,26 @@ e aparece na barra lateral do sistema, para conferir o que está no ar.
 Numeração `X.Y.Z`: **Z** = correção, **Y** = funcionalidade nova, **X** = mudança que exige ação
 (ex.: nova coluna na planilha, novo campo no Secrets).
 
+## 1.4.0 — 04/12/2026
+- **Canal da base**: Loja ou Call Center, escolhido na carga (e corrigível em Administração → Bases).
+  Bases antigas contam como Loja. Logins seguem iguais.
+- **Base para o discador**: em bases de Call Center, Coordenador, Regional e Admin têm no Painel das lojas
+  o botão para baixar Excel com loja, nome, CPF, telefones, status atual e data de retorno, só das lojas que
+  o login enxerga. Padrão: todos os clientes; opção "Só clientes em aberto".
+- **Registro de downloads**: cada download fica gravado (quem, quando, base, quantidade, filtro) na aba
+  nova `downloads`, visível em Administração → Sistema.
+- **Planilha**: a aba `campanhas` ganha a coluna `canal` e é criada a aba `downloads`. O sistema faz isso
+  sozinho na primeira vez que roda esta versão (testado na planilha de teste). Secrets não muda.
+- Muda `core/storage.py`, `core/repo.py`, `core/comum.py`, `paginas/carregar_base.py`, `paginas/admin.py`,
+  `paginas/painel_geral.py`, `README.md` e este arquivo.
+
+## 1.3.2 — 04/12/2026
+- Minha base: coluna **Último consultor** (código – nome do cadastro) depois de "Retornar em", com a
+  **Última tratativa** ao lado. Só leitura.
+- Rodar local: `rodar_local.bat` confere Python, bibliotecas e secrets de teste antes de abrir
+  (`verificar_ambiente.py`); README atualizado.
+- Muda `paginas/loja_base.py`, `core/comum.py`, `README.md` e este arquivo.
+
 ## 1.3.1 — 04/12/2026
 - Minha base: **Retornar em** volta a ter o calendário (continua vindo preenchida com a data já marcada).
   Cliente sem data aparece com "None" em cinza nessa coluna (é como o Streamlit mostra data vazia).

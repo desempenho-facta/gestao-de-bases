@@ -24,11 +24,22 @@ Não usa banco de dados: grava em **Google Sheets** (produção) ou em **CSV** n
    vendas declaradas, retornos vencidos, registros do dia e **lojas paradas** (dias sem registro).
    Exporta tudo em Excel para cruzar com a conversão real.
 
+**Call Center**: na carga, marque o canal **Call Center**. A distribuição e os logins são iguais aos de loja;
+a diferença é que Coordenador e Regional (e Admin) podem baixar, no Painel das lojas, o Excel para o discador
+(nome, CPF, telefones, status atual). Cada download fica registrado em Administração → Sistema.
+
 Várias bases podem ficar ativas ao mesmo tempo. Encerrar uma base (Administração → Bases) tira ela da tela da loja,
 mas o histórico continua no painel. Para apagar de vez (teste, base errada), use **Excluir base ou zerar histórico**
 na mesma tela: baixa a cópia de segurança, digita o nome da base e confirma. Não precisa mexer na planilha.
 
 ## Rodar no computador (teste)
+
+Jeito mais fácil: dois cliques em **`rodar_local.bat`**. Antes de abrir o sistema ele confere
+(com `verificar_ambiente.py`) se a máquina tem Python 3.11+, as bibliotecas do `requirements.txt` e o
+`secrets.toml` de teste. Se faltar algo, pergunta se quer baixar e instalar (Python pelo winget, bibliotecas
+pelo pip). Não roda se o `secrets.toml` apontar para uma planilha sem `ambiente = "teste"`.
+
+Pelo PowerShell:
 
 ```powershell
 cd M:\DESEMPENHO_COMERCIAL\MIKE\claude\gestao-bases-lojas

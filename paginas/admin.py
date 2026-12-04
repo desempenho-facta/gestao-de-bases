@@ -91,11 +91,15 @@ def _campanhas(r):
         st.info("Nenhuma base carregada.")
         return
     st.caption("Desmarque **Ativa** para encerrar uma base: as lojas deixam de vê-la para trabalhar, "
-               "mas o histórico continua nos painéis.")
+               "mas o histórico continua nos painéis. **Canal** Call Center libera o download para o discador.")
     c["ativa"] = c["ativa"] == "S"
+    c["canal"] = c["canal"].replace("", "LOJA")
     ed = st.data_editor(c, hide_index=True, width="stretch", key="ed_camp",
-                        disabled=[x for x in c.columns if x not in ("ativa", "nome", "descricao")],
-                        column_config={"ativa": st.column_config.CheckboxColumn("Ativa")})
+                        disabled=[x for x in c.columns if x not in ("ativa", "nome", "descricao", "canal")],
+                        column_config={"ativa": st.column_config.CheckboxColumn("Ativa"),
+                                       "canal": st.column_config.SelectboxColumn(
+                                           "Canal", options=["LOJA", "CALL CENTER"], required=True,
+                                           help="Call Center libera o download da base para o discador.")})
     if st.button("Salvar bases"):
         ed["ativa"] = ed["ativa"].map({True: "S", False: "N"})
         r.salvar_tabela("campanhas", ed[TABELAS["campanhas"]])
@@ -263,7 +267,7 @@ def _sistema(r):
         st.caption(f"Última gravação em lote: {r.ultima_gravacao or '—'}")
         if r.erro_gravacao:
             st.error(f"Último erro de gravação (vai tentar de novo sozinho): {r.erro_gravacao}")
-        celulas = sum(len(r.t[n]) * len(TABELAS[n]) for n in TABELAS)
+        celulas = sum(len(r.tabela(n)) * len(TABELAS[n]) for n in TABELAS)
         st.progress(min(celulas / 10_000_000, 1.0),
                     text=f"Uso da planilha: {celulas:,} de 10.000.000 células".replace(",", "."))
     a, b = st.columns(2)
@@ -274,3 +278,13 @@ def _sistema(r):
                 help="Use se alguém editou a planilha direto. Tratativas da fila não se perdem."):
         r.recarregar()
         st.success("Recarregado.")
+
+    st.subheader("Downloads de bases (discador)")
+    d = r.tabela("downloads")
+    if d.empty:
+        st.caption("Nenhum download registrado.")
+    else:
+        st.dataframe(d.sort_values("data_hora", ascending=False), hide_index=True, width="stretch", height=260,
+                     column_config={"data_hora": "Quando", "login": "Login", "perfil": "Perfil",
+                                    "id_campanha": "Cód. base", "nome_base": "Base",
+                                    "qtd_clientes": "Clientes", "filtro": "Filtro"})

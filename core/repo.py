@@ -200,7 +200,16 @@ class Repo:
             return len(self.pendentes) + len(self.em_voo)
 
     # ------------------------------------------------------------- campanhas
-    def carregar_campanha(self, nome: str, descricao: str, base: pd.DataFrame, usuario: str) -> str:
+    def registrar_download(self, login: str, perfil: str, id_campanha: str, nome_base: str,
+                           qtd: int, filtro: str) -> None:
+        reg = pd.DataFrame([{"data_hora": agora_txt(), "login": login, "perfil": perfil, "id_campanha": id_campanha,
+                             "nome_base": nome_base, "qtd_clientes": str(qtd), "filtro": filtro}])
+        self.s.acrescentar("downloads", reg)
+        with self.lock:
+            self.t["downloads"] = pd.concat([self.tabela("downloads"), reg], ignore_index=True)
+
+    def carregar_campanha(self, nome: str, descricao: str, base: pd.DataFrame, usuario: str,
+                          canal: str = "LOJA") -> str:
         """base já mapeada com as colunas de 'clientes' (sem id_cliente/id_campanha)."""
         id_camp = "C" + agora().strftime("%Y%m%d%H%M%S")
         base = base.reset_index(drop=True).copy()
@@ -212,6 +221,7 @@ class Repo:
         camp = pd.DataFrame([{
             "id_campanha": id_camp, "nome": nome.strip(), "descricao": descricao.strip(),
             "data_carga": agora_txt(), "carregado_por": usuario, "qtd_clientes": str(len(base)), "ativa": "S",
+            "canal": canal,
         }])
         self.s.acrescentar("campanhas", camp)
         with self.lock:

@@ -11,6 +11,50 @@ from core.repo import agora
 TODAS = "__todas__"
 
 
+COLS_DISCADOR = {"loja_cod": "COD_LOJA", "loja_nome": "LOJA", "id_cliente": "ID_CLIENTE", "nome": "NOME",
+                 "documento": "CPF", "telefone1": "TELEFONE1", "telefone2": "TELEFONE2", "telefone3": "TELEFONE3",
+                 "status_atual": "STATUS_ATUAL", "data_retorno": "DATA_RETORNO"}
+
+
+def _discador(r, u: dict, est: pd.DataFrame, camps: pd.DataFrame) -> None:
+    """Bases de Call Center: download em Excel para o discador, com registro de quem baixou."""
+    cc = camps[camps["canal"].str.upper() == "CALL CENTER"]
+    cc = cc[cc["id_campanha"].isin(est["id_campanha"])]
+    if cc.empty:
+        return
+    st.divider()
+    st.subheader("Base para o discador (Call Center)")
+    rot = dict(zip(cc["id_campanha"], cc["nome"] + " · " + cc["data_carga"].str[:10]))
+    c1, c2 = st.columns([2, 1])
+    id_camp = c1.selectbox("Base", list(rot), format_func=rot.get, key="disc_camp")
+    so_aberto = c2.checkbox("Só clientes em aberto", value=False, key="disc_aberto",
+                            help="Tira quem já está com status final (fechado, sem interesse etc.).")
+    sel = est[est["id_campanha"] == id_camp]
+    if so_aberto:
+        sel = sel[~sel["final"]]
+    arq = sel[list(COLS_DISCADOR)].rename(columns=COLS_DISCADOR)
+    qtd = f"{len(arq):,}".replace(",", ".")
+    st.caption(f"{qtd} clientes das lojas que você acompanha, respeitando os filtros acima. "
+               "O arquivo tem nome, CPF e telefones: use só no discador e não repasse. "
+               "Cada download fica registrado.")
+    filtro = "só em aberto" if so_aberto else "todos"
+    chave = (id_camp, filtro, len(arq), tuple(sorted(est["loja_cod"].unique())))
+    pronto = st.session_state.get("disc_pronto")
+    if not (pronto and pronto[0] == chave):
+        if st.button("Preparar arquivo do discador", disabled=arq.empty, key="disc_preparar"):
+            st.session_state["disc_pronto"] = (chave, para_excel({"discador": arq}))
+            st.rerun()
+        return
+    st.download_button(
+        "Baixar base para o discador (Excel)", pronto[1],
+        f"discador_{id_camp}_{agora():%Y%m%d_%H%M}.xlsx", key="disc_baixar", type="primary",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        on_click=r.registrar_download,
+        args=(u.get("login", ""), u.get("perfil", ""), id_camp, cc.set_index("id_campanha").at[id_camp, "nome"],
+              len(arq), filtro),
+    )
+
+
 def pagina():
     r = repo()
     u = usuario()
@@ -86,6 +130,9 @@ def pagina():
         dist["% da base"] = dist["clientes"] / len(est)
         st.dataframe(dist, hide_index=True, width="stretch",
                      column_config={"% da base": st.column_config.NumberColumn(format="percent")})
+
+    if u.get("perfil") in ("COORDENADOR", "REGIONAL", "ADMIN"):
+        _discador(r, u, est, camps)
 
     st.divider()
     if st.button("Preparar exportação em Excel"):

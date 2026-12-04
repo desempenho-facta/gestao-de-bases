@@ -132,6 +132,10 @@ def pagina():
 
     st.subheader("3. Publicar")
     nome = st.text_input("Nome da base / campanha *", placeholder="Ex.: Refin CLT – dezembro/26")
+    canal = st.radio("Canal", ["LOJA", "CALL CENTER"], horizontal=True, key="canal_base",
+                     format_func={"LOJA": "Loja", "CALL CENTER": "Call Center"}.get,
+                     help="Call Center: o coordenador e o regional podem baixar a base em Excel "
+                          "(nome, CPF e telefones) para o discador, pelo Painel das lojas.")
     desc = st.text_area("Descrição (aparece só para a Monitoria)", height=68)
     criar = st.checkbox(f"Criar login para as {sem_login['loja_cod'].nunique()} loja(s) sem login",
                         value=not sem_login.empty, disabled=sem_login.empty)
@@ -145,7 +149,7 @@ def pagina():
         st.session_state["ultima_publicacao"] = assinatura
         if descartar:
             base = base[base["loja_cod"].str.strip() != ""]
-        id_camp = r.carregar_campanha(nome, desc, base, u["login"])
+        id_camp = r.carregar_campanha(nome, desc, base, u["login"], canal=canal)
         st.success(f"Base **{nome}** publicada ({len(base):,} clientes, código {id_camp}).".replace(",", "."))
         if criar and not sem_login.empty:
             novos = sem_login.drop_duplicates("loja_cod").rename(columns={"loja_cod": "login"})
