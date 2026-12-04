@@ -6,6 +6,12 @@ e aparece na barra lateral do sistema, para conferir o que está no ar.
 Numeração `X.Y.Z`: **Z** = correção, **Y** = funcionalidade nova, **X** = mudança que exige ação
 (ex.: nova coluna na planilha, novo campo no Secrets).
 
+## 1.2.3 — 04/12/2026
+- Colunas a mais da base (produto, margem etc., escolhidas na carga) aparecem na tabela **Minha base**,
+  só leitura, depois de "Retornar em", e no Excel do **Painel das lojas** (aba status_clientes),
+  uma coluna para cada.
+- Muda `core/metricas.py`, `paginas/loja_base.py`, `paginas/painel_geral.py`, `core/comum.py` e este arquivo.
+
 ## 1.2.2 — 04/12/2026
 - Minha base: uma coluna só, **Status**, já preenchida com o status atual (não aparece mais "None").
   Para tabular, clicar no Status e trocar. Coluna **Nova tent.** para registrar outra tentativa com o

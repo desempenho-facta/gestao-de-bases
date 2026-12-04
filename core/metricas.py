@@ -163,6 +163,27 @@ def atividade_diaria(tratativas: pd.DataFrame, ids: pd.Series, dias: int = 30) -
     return g.reindex(pd.date_range(inicio, pd.Timestamp(agora().date())), fill_value=0).rename_axis("dia")
 
 
+def expandir_extras(df: pd.DataFrame, reservados=()) -> pd.DataFrame:
+    """Abre a coluna 'extras' (JSON das colunas a mais da base) em uma coluna para cada campo,
+    na ordem em que aparecem. Nome que já existe em `reservados` ganha o sufixo ' (base)'."""
+    import json
+
+    def _ler(txt):
+        if not txt:
+            return {}
+        try:
+            v = json.loads(txt)
+            return v if isinstance(v, dict) else {}
+        except Exception:
+            return {}
+
+    if "extras" not in df.columns or df.empty:
+        return pd.DataFrame(index=df.index)
+    ex = pd.DataFrame(df["extras"].map(_ler).tolist(), index=df.index).fillna("").astype(str)
+    ex.columns = [f"{c} (base)" if c in set(reservados) else str(c) for c in ex.columns]
+    return ex
+
+
 def para_excel(abas: dict[str, pd.DataFrame]) -> bytes:
     buf = io.BytesIO()
     with pd.ExcelWriter(buf, engine="openpyxl") as w:

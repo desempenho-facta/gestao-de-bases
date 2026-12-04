@@ -7,7 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from core.comum import cabecalho, escolher_campanha, escopo_clientes, repo, usuario
-from core.metricas import estado_atual
+from core.metricas import estado_atual, expandir_extras
 from core.repo import NAO_TRABALHADO, extras_para_dict
 
 FILAS = {
@@ -111,6 +111,9 @@ def pagina():
     for col in ["telefone2", "telefone3"]:
         if (tabela[col] == "").all():
             tabela = tabela.drop(columns=col)
+    # colunas a mais da base (produto, margem...): só leitura, depois dos campos de tabulação
+    extras = expandir_extras(vis.reset_index(drop=True), reservados=tabela.columns)
+    tabela = pd.concat([tabela, extras], axis=1)
     original = tabela.copy()
     # opções: ativos + o que já aparece na lista (NÃO TRABALHADO, status desativado), só para exibir
     opcoes = ativos["status"].tolist()
@@ -125,7 +128,8 @@ def pagina():
             width="stretch",
             height=min(38 + 35 * len(tabela), 560),
             column_order=[c for c in ["nome", "telefone1", "telefone2", "telefone3", "status", "repetir",
-                                      "obs", "retorno", "tentativas", "ultima", "documento"] if c in tabela.columns],
+                                      "obs", "retorno"] if c in tabela.columns]
+                         + list(extras.columns) + ["tentativas", "ultima", "documento"],
             disabled=[c for c in tabela.columns if c not in ("status", "repetir", "obs", "retorno")],
             column_config={
                 "nome": st.column_config.TextColumn("Cliente", width="medium"),

@@ -5,7 +5,7 @@ import pandas as pd
 import streamlit as st
 
 from core.comum import cabecalho, CONFIG_INDICADORES, campanhas_visiveis, cartoes, escopo_clientes, repo, usuario
-from core.metricas import atividade_diaria, estado_atual, indicadores, para_excel
+from core.metricas import atividade_diaria, estado_atual, expandir_extras, indicadores, para_excel
 from core.repo import agora
 
 TODAS = "__todas__"
@@ -96,6 +96,7 @@ def pagina():
         est = est.assign(consultor_nome=est["consultor"].map(nomes).fillna(""))
         trat = trat.assign(consultor_nome=trat["consultor"].map(nomes).fillna(""))
         cols.insert(cols.index("consultor") + 1, "consultor_nome")
-        arq = para_excel({"resumo_lojas": por_loja, "status_clientes": est[cols], "tratativas": trat})
+        clientes_xl = pd.concat([est[cols], expandir_extras(est, reservados=cols)], axis=1)
+        arq = para_excel({"resumo_lojas": por_loja, "status_clientes": clientes_xl, "tratativas": trat})
         st.download_button("Baixar Excel", arq, f"acompanhamento_bases_{agora():%Y%m%d_%H%M}.xlsx",
                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
