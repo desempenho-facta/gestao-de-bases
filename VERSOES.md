@@ -6,6 +6,15 @@ e aparece na barra lateral do sistema, para conferir o que está no ar.
 Numeração `X.Y.Z`: **Z** = correção, **Y** = funcionalidade nova, **X** = mudança que exige ação
 (ex.: nova coluna na planilha, novo campo no Secrets).
 
+## 1.2.2 — 04/12/2026
+- Minha base: uma coluna só, **Status**, já preenchida com o status atual (não aparece mais "None").
+  Para tabular, clicar no Status e trocar. Coluna **Nova tent.** para registrar outra tentativa com o
+  mesmo status. Só viram tentativa as linhas alteradas.
+- **Retornar em** vem preenchida com a data marcada, digitada como DD/MM/AAAA; obrigatória nos status que
+  exigem retorno e sem data passada.
+- Inclui no README a rotina semanal de consultores pelo D-1.
+- Só muda `paginas/loja_base.py`, `core/comum.py`, `README.md` e este arquivo.
+
 ## 1.2.1 — 03/12/2026
 - Minha base: coluna **Status atual** passou para antes de **Novo status** (antes ficava fora da tela, à direita,
   e parecia que o status salvo não tinha ficado). Novo status volta vazio depois de salvar: é o campo do

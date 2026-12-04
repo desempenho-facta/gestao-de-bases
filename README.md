@@ -128,6 +128,14 @@ Administração → Consultores → subir Excel ou CSV com **uma linha por consu
 - Consultor que atende mais de uma loja: uma linha para cada loja.
 - Os nomes das colunas podem variar; o sistema sugere e você confirma antes de salvar.
 
+**Rotina semanal a partir do D-1** (só no computador da Monitoria, não vai para o GitHub):
+```powershell
+cd M:\DESEMPENHO_COMERCIAL\MIKE\claude\gestao-bases-lojas; python gerar_consultores_d1.py
+```
+Pega o `analitico_lojas_*.csv` mais recente de `AUTOMACOES_RELATORIOS\D-1\historico`, tira vagas (`V-xx`),
+`SUPERVISOR`, "sem consultor" e vendas de transferidos, e grava `cadastros\consultores_D1_<data>.xlsx`.
+Suba esse arquivo em Administração → Consultores.
+
 ## Ambiente de teste (planilha separada)
 
 Testes de funcionalidade nova **nunca** usam a planilha de produção. A separação é feita só pelo Secrets:

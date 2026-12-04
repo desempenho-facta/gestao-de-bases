@@ -86,8 +86,12 @@ def pagina():
         _p=(~vis["retorno_vencido"]).astype(int) * 2 + (~vis["retorno_hoje"]).astype(int)
     ).sort_values(["_p", "tentativas", "ultima_tratativa"])
 
-    st.caption(f"{len(vis)} clientes nesta lista. Escolha o **Novo status** nas linhas que você tratou "
-               "e clique em **Salvar tratativas**. Cada registro conta como uma tentativa.")
+    st.caption(f"{len(vis)} clientes nesta lista. Para tabular, clique no **Status** do cliente e troque. "
+               "Ligou de novo e o status é o mesmo? Marque **Nova tent.** Depois clique em "
+               "**Salvar tratativas**: cada linha salva conta como uma tentativa.")
+
+    def _br(d: str) -> str:  # 2026-12-05 -> 05/12/2026
+        return f"{d[8:10]}/{d[5:7]}/{d[:4]}" if len(d) >= 10 else ""
 
     tabela = pd.DataFrame({
         "id_cliente": vis["id_cliente"],
@@ -96,19 +100,21 @@ def pagina():
         "telefone1": vis["telefone1"],
         "telefone2": vis["telefone2"],
         "telefone3": vis["telefone3"],
-        "status_atual": vis["status_atual"],
+        "status": vis["status_atual"],
+        "repetir": False,
+        "obs": "",
+        "retorno": vis["data_retorno"].map(_br),
         "tentativas": vis["tentativas"],
         "ultima": vis["ultima_tratativa"].str[:16],
-        "retorno_atual": vis["data_retorno"],
-        "novo_status": "",  # vazio (e não None) para a célula não mostrar "None"
-        "obs": "",
-        "retorno": pd.NaT,
     }).reset_index(drop=True)
-    tabela["novo_status"] = tabela["novo_status"].astype("object")
-    tabela["retorno"] = pd.to_datetime(tabela["retorno"])
+    tabela["status"] = tabela["status"].astype("object")
     for col in ["telefone2", "telefone3"]:
         if (tabela[col] == "").all():
             tabela = tabela.drop(columns=col)
+    original = tabela.copy()
+    # opções: ativos + o que já aparece na lista (NÃO TRABALHADO, status desativado), só para exibir
+    opcoes = ativos["status"].tolist()
+    opcoes = [NAO_TRABALHADO] + opcoes + sorted(set(tabela["status"]) - set(opcoes) - {NAO_TRABALHADO})
 
     versao = st.session_state.setdefault("versao_editor", 0)
     with st.form("form_tratativas", border=False):
@@ -118,54 +124,72 @@ def pagina():
             hide_index=True,
             width="stretch",
             height=min(38 + 35 * len(tabela), 560),
-            column_order=[c for c in ["nome", "telefone1", "telefone2", "telefone3", "status_atual", "novo_status",
-                                      "obs", "retorno", "tentativas", "ultima", "retorno_atual",
-                                      "documento"] if c in tabela.columns],
-            disabled=[c for c in tabela.columns if c not in ("novo_status", "obs", "retorno")],
+            column_order=[c for c in ["nome", "telefone1", "telefone2", "telefone3", "status", "repetir",
+                                      "obs", "retorno", "tentativas", "ultima", "documento"] if c in tabela.columns],
+            disabled=[c for c in tabela.columns if c not in ("status", "repetir", "obs", "retorno")],
             column_config={
                 "nome": st.column_config.TextColumn("Cliente", width="medium"),
                 "documento": "CPF",
                 "telefone1": "Telefone 1",
                 "telefone2": "Telefone 2",
                 "telefone3": "Telefone 3",
-                "status_atual": st.column_config.TextColumn("Status atual", width="medium",
-                                                            help="Último status salvo para o cliente."),
+                "status": st.column_config.SelectboxColumn(
+                    "Status", options=opcoes, width="medium", required=True,
+                    help="Status atual do cliente. Para tabular, clique e escolha o novo status."),
+                "repetir": st.column_config.CheckboxColumn(
+                    "Nova tent.", width="small",
+                    help="Marque para registrar outra tentativa com o MESMO status "
+                         "(ex.: ligou de novo e continuou sem contato)."),
+                "obs": st.column_config.TextColumn("Observação", width="medium", max_chars=300),
+                "retorno": st.column_config.TextColumn(
+                    "Retornar em", width="small", validate=r"^(\d{2}/\d{2}/\d{4})?$",
+                    help="DD/MM/AAAA. Obrigatório para agendamento, negociação e retorno."),
                 "tentativas": st.column_config.NumberColumn("Tent.", width="small"),
                 "ultima": "Última tratativa",
-                "retorno_atual": "Retorno marcado",
-                "novo_status": st.column_config.SelectboxColumn(
-                    "Novo status", options=ativos["status"].tolist(), width="medium",
-                    help="Escolha o status desta tentativa. Depois de salvar, ele aparece em Status atual "
-                         "e esta coluna volta a ficar vazia para o próximo registro."),
-                "obs": st.column_config.TextColumn("Observação", width="medium", max_chars=300),
-                "retorno": st.column_config.DateColumn("Retornar em", format="DD/MM/YYYY",
-                                                       min_value=date.today()),
             },
         )
         salvar = st.form_submit_button("Salvar tratativas", type="primary")
 
     if salvar:
-        feitos = editado[editado["novo_status"].notna() & (editado["novo_status"] != "")]
+        ed = editado.fillna({"obs": "", "retorno": "", "status": ""})
+        ed["obs"] = ed["obs"].astype(str).str.strip()
+        ed["retorno"] = ed["retorno"].astype(str).str.strip()
+        mudou = ((ed["status"] != original["status"]) | ed["repetir"].fillna(False).astype(bool)
+                 | (ed["obs"] != "") | (ed["retorno"] != original["retorno"]))
+        feitos = ed[mudou].copy()
+        feitos["data"] = pd.to_datetime(feitos["retorno"], format="%d/%m/%Y", errors="coerce")
+        validos = set(ativos["status"])
+
+        def _nomes(df):
+            return ", ".join(df["nome"].head(5)) + ("..." if len(df) > 5 else "")
+
+        sem_status = feitos[~feitos["status"].isin(validos)]
+        sem_data = feitos[feitos["status"].isin(exige) & feitos["data"].isna()]
+        data_ruim = feitos[feitos["status"].isin(exige) & (feitos["retorno"] != "")
+                           & (feitos["data"].isna() | (feitos["data"] < pd.Timestamp(date.today())))]
         if feitos.empty:
-            st.warning("Nenhuma linha com **Novo status** preenchido.")
+            st.warning("Nenhuma alteração. Troque o **Status** do cliente (ou marque **Nova tentativa**) "
+                       "e salve de novo.")
         elif not consultor:
             st.error("Informe na barra lateral o **código do consultor** (só números) antes de salvar.")
+        elif not sem_status.empty:
+            st.error("Escolha um status válido para: " + _nomes(sem_status))
+        elif not data_ruim.empty:
+            st.error("Data de retorno inválida ou já passou (use DD/MM/AAAA, de hoje em diante): " + _nomes(data_ruim))
+        elif not sem_data.empty:
+            st.error("Estes clientes estão com status que exige data de retorno: " + _nomes(sem_data))
         else:
-            sem_data = feitos[feitos["novo_status"].isin(exige) & feitos["retorno"].isna()]
-            if not sem_data.empty:
-                st.error("Estes clientes estão com status que exige data de retorno: "
-                         + ", ".join(sem_data["nome"].head(5)) + ("..." if len(sem_data) > 5 else ""))
-            else:
-                linhas = [{
-                    "id_cliente": row.id_cliente, "id_campanha": id_camp, "loja_cod": u["escopo"]
-                    if u.get("perfil") == "LOJA" else cli.loc[cli["id_cliente"] == row.id_cliente, "loja_cod"].iat[0],
-                    "status": row.novo_status, "observacao": row.obs or "",
-                    "data_retorno": "" if pd.isna(row.retorno) else pd.Timestamp(row.retorno).strftime("%Y-%m-%d"),
-                } for row in feitos.itertuples()]
-                n = r.registrar_tratativas(linhas, usuario=u["login"], consultor=consultor)
-                st.session_state["versao_editor"] = versao + 1
-                st.session_state["msg_ok"] = f"{n} tratativa(s) registrada(s)."
-                st.rerun()
+            linhas = [{
+                "id_cliente": row.id_cliente, "id_campanha": id_camp, "loja_cod": u["escopo"]
+                if u.get("perfil") == "LOJA" else cli.loc[cli["id_cliente"] == row.id_cliente, "loja_cod"].iat[0],
+                "status": row.status, "observacao": row.obs,
+                "data_retorno": "" if row.status not in exige or pd.isna(row.data)
+                else row.data.strftime("%Y-%m-%d"),
+            } for row in feitos.itertuples()]
+            n = r.registrar_tratativas(linhas, usuario=u["login"], consultor=consultor)
+            st.session_state["versao_editor"] = versao + 1
+            st.session_state["msg_ok"] = f"{n} tratativa(s) registrada(s)."
+            st.rerun()
 
     if msg := st.session_state.pop("msg_ok", None):
         st.toast(msg, icon="✅")
