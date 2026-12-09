@@ -5,7 +5,7 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from core.comum import cabecalho, campanhas_visiveis, escopo_clientes, repo, usuario
+from core.comum import cabecalho, campanhas_visiveis, escopo_clientes, pode_extrair, repo, usuario
 from core.metricas import estado_atual, expandir_extras, para_excel, ultima_observacao
 from core.repo import agora
 from paginas.loja_base import ficha_cliente
@@ -73,7 +73,7 @@ def pagina():
         "ultima": "Última tratativa", "consultor": "Último consultor", "retorno": "Retorno",
         "obs": "Última observação"})
 
-    if st.button("Preparar Excel desta lista", key="cli_excel"):
+    if pode_extrair() and st.button("Preparar Excel desta lista", key="cli_excel"):
         st.download_button("Baixar Excel", para_excel({"clientes": tabela}),
                            f"clientes_{id_camp}_{agora():%Y%m%d_%H%M}.xlsx", key="cli_baixar",
                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

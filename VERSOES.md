@@ -6,6 +6,17 @@ e aparece na barra lateral do sistema, para conferir o que está no ar.
 Numeração `X.Y.Z`: **Z** = correção, **Y** = funcionalidade nova, **X** = mudança que exige ação
 (ex.: nova coluna na planilha, novo campo no Secrets).
 
+## 1.5.1 — 09/12/2026
+- **Novo grupo de status PRÓXIMO MÊS** (ex.: APTO PARA REFIN FIM DO MÊS), para cliente que só pode ser
+  trabalhado no mês seguinte. Registrar esse status não soma tentativa nem conta o cliente como trabalhado
+  (tentativas anteriores continuam valendo); fica fora de perdas e da carteira em aberto.
+- Loja: nova lista **Próximo mês**; esses clientes saem de "Não trabalhados" e "Em andamento".
+- Diretoria: o grupo aparece no gráfico "Situação dos clientes".
+- Call Center: "Só clientes em aberto" também tira os marcados para o próximo mês.
+- **Extração só para o ADMIN**: Coordenador, Regional e Diretoria (e Loja) não veem mais os botões de Excel
+  (Painel das lojas, Clientes, Visão estratégica) nem o arquivo do discador; o botão "baixar CSV" da barra
+  das tabelas fica escondido para quem não é ADMIN.
+
 ## 1.5.0 — 04/12/2026
 - **Observação "não salvava"**: em cliente com retorno vencido (agendamento/negociação), incluir só a
   observação exigia data nova e o erro aparecia embaixo da tabela. Agora a data vencida só é barrada se a

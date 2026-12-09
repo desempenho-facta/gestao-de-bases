@@ -13,7 +13,7 @@ from .storage import GSheetsStorage, LocalStorage
 RAIZ = Path(__file__).resolve().parent.parent
 
 # Aumente a cada envio para o GitHub e registre a mudança em VERSOES.md
-VERSAO = "1.5.0"
+VERSAO = "1.5.1"
 
 
 def _segredo(chave: str, padrao=None):
@@ -42,6 +42,28 @@ def repo() -> Repo:
 
 def usuario() -> dict:
     return st.session_state.get("usuario") or {}
+
+
+def pode_extrair() -> bool:
+    """Só o ADMIN extrai dados do sistema (Excel, discador, CSV das tabelas)."""
+    return usuario().get("perfil") == "ADMIN"
+
+
+# esconde, para quem não é ADMIN, os botões da barra das tabelas e gráficos (aparece ao passar o mouse)
+# que extraem dados: "baixar CSV", "mostrar dados" e "copiar especificação" (leva os dados junto)
+CSS_SEM_DOWNLOAD = """
+<style>
+[data-testid="stElementToolbar"] button[aria-label*="Download" i],
+[data-testid="stElementToolbar"] button[aria-label*="Baixar" i],
+[data-testid="stElementToolbar"] button[aria-label*="Show data" i],
+[data-testid="stElementToolbar"] button[aria-label*="Vega" i]{display:none!important}
+</style>
+"""
+
+
+def bloquear_download_tabelas() -> None:
+    if not pode_extrair():
+        st.markdown(CSS_SEM_DOWNLOAD, unsafe_allow_html=True)
 
 
 # ---- visual: mesma identidade dos relatórios Facta (AUTOMACOES_RELATORIOS)

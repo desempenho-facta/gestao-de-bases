@@ -4,7 +4,8 @@ Rodar local:  streamlit run app.py
 """
 import streamlit as st
 
-from core.comum import RAIZ, VERSAO, cabecalho, eh_teste, estilo, gerar_token, ler_token, repo, usuario
+from core.comum import (RAIZ, VERSAO, bloquear_download_tabelas, cabecalho, eh_teste, estilo, gerar_token,
+                        ler_token, repo, usuario)
 from paginas import admin, carregar_base, clientes, diretoria, loja_base, loja_painel, painel_geral
 
 from PIL import Image  # noqa: E402  (caminho de rede M:\ não é aceito como page_icon; passa a imagem)
@@ -59,6 +60,7 @@ def main():
     if "token" not in st.session_state:
         st.session_state["token"] = gerar_token(u["login"])
     st.query_params["s"] = st.session_state["token"]  # trocar de página limpa a URL; repõe a cada execução
+    bloquear_download_tabelas()
 
     with st.sidebar:
         st.markdown(f"**{u['nome']}**  \n{u['perfil'].title()} · `{u['login']}`")

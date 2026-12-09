@@ -4,8 +4,9 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from core.comum import cabecalho, CONFIG_INDICADORES, campanhas_visiveis, cartoes, escopo_clientes, repo, usuario
-from core.metricas import atividade_diaria, estado_atual, expandir_extras, indicadores, para_excel
+from core.comum import (cabecalho, CONFIG_INDICADORES, campanhas_visiveis, cartoes, escopo_clientes, pode_extrair,
+                        repo, usuario)
+from core.metricas import PROXIMO_MES, atividade_diaria, estado_atual, expandir_extras, indicadores, para_excel
 from core.repo import agora
 
 TODAS = "__todas__"
@@ -28,10 +29,11 @@ def _discador(r, u: dict, est: pd.DataFrame, camps: pd.DataFrame) -> None:
     c1, c2 = st.columns([2, 1])
     id_camp = c1.selectbox("Base", list(rot), format_func=rot.get, key="disc_camp")
     so_aberto = c2.checkbox("Só clientes em aberto", value=False, key="disc_aberto",
-                            help="Tira quem já está com status final (fechado, sem interesse etc.).")
+                            help="Tira quem já está com status final (fechado, sem interesse etc.) e quem "
+                                 "está marcado para o próximo mês.")
     sel = est[est["id_campanha"] == id_camp]
     if so_aberto:
-        sel = sel[~sel["final"]]
+        sel = sel[~sel["final"] & sel["grupo"].ne(PROXIMO_MES)]
     arq = sel[list(COLS_DISCADOR)].rename(columns=COLS_DISCADOR)
     qtd = f"{len(arq):,}".replace(",", ".")
     st.caption(f"{qtd} clientes das lojas que você acompanha, respeitando os filtros acima. "
@@ -131,8 +133,9 @@ def pagina():
         st.dataframe(dist, hide_index=True, width="stretch",
                      column_config={"% da base": st.column_config.NumberColumn(format="percent")})
 
-    if u.get("perfil") in ("COORDENADOR", "REGIONAL", "ADMIN"):
-        _discador(r, u, est, camps)
+    if not pode_extrair():  # só o ADMIN extrai: discador e Excel
+        return
+    _discador(r, u, est, camps)
 
     st.divider()
     if st.button("Preparar exportação em Excel"):

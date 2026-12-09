@@ -7,6 +7,10 @@ import pandas as pd
 
 from .repo import NAO_TRABALHADO, agora
 
+# Grupo de status para cliente que só pode ser trabalhado no mês seguinte (ex.: APTO PARA REFIN FIM DO MÊS).
+# Registrar esse status não conta como trabalho: não soma tentativa nem torna o cliente "trabalhado".
+PROXIMO_MES = "PRÓXIMO MÊS"
+
 
 def mapa_status(status: pd.DataFrame) -> pd.DataFrame:
     s = status.copy()
@@ -32,12 +36,12 @@ def estado_atual(clientes: pd.DataFrame, tratativas: pd.DataFrame, status: pd.Da
         base["consultor"] = ""
         base["teve_contato"] = False
     else:
-        agg = t.groupby("id_cliente").agg(
-            tentativas=("id_evento", "size"),
-            primeira_tratativa=("data_hora", "min"),
-            ultima_tratativa=("data_hora", "max"),
-        )
-        ult = t.drop_duplicates("id_cliente", keep="last").set_index("id_cliente")[
+        # tentativas e 1ª tratativa só com registros de trabalho (sem o grupo PRÓXIMO MÊS)
+        trab = t[t["status"].map(st_map["grupo"]).ne(PROXIMO_MES)]
+        agg = t.groupby("id_cliente").agg(ultima_tratativa=("data_hora", "max")).join(
+            trab.groupby("id_cliente").agg(tentativas=("id_evento", "size"),
+                                           primeira_tratativa=("data_hora", "min")))
+        ult =t.drop_duplicates("id_cliente", keep="last").set_index("id_cliente")[
             ["status", "observacao", "data_retorno", "consultor"]
         ].rename(columns={"status": "status_atual"})
         contato = t["status"].map(st_map["conta_contato"]).fillna(False).astype(bool)

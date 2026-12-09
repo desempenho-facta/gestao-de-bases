@@ -7,14 +7,15 @@ import pandas as pd
 import streamlit as st
 
 from core.comum import cabecalho, escolher_campanha, escopo_clientes, repo, usuario
-from core.metricas import estado_atual, expandir_extras, ultima_observacao
+from core.metricas import PROXIMO_MES, estado_atual, expandir_extras, ultima_observacao
 from core.repo import NAO_TRABALHADO, extras_para_dict
 
 FILAS = {
     "Todos": lambda e: e,
-    "Não trabalhados": lambda e: e[~e["trabalhado"]],
+    "Não trabalhados": lambda e: e[~e["trabalhado"] & e["grupo"].ne(PROXIMO_MES)],
     "Retornos de hoje e vencidos": lambda e: e[e["retorno_hoje"] | e["retorno_vencido"]],
-    "Em andamento": lambda e: e[e["trabalhado"] & ~e["final"]],
+    "Em andamento": lambda e: e[e["trabalhado"] & ~e["final"] & e["grupo"].ne(PROXIMO_MES)],
+    "Próximo mês": lambda e: e[e["grupo"].eq(PROXIMO_MES)],
     "Finalizados": lambda e: e[e["final"]],
 }
 
@@ -68,7 +69,9 @@ def pagina():
 
     c = st.columns(4)
     c[0].metric("Clientes", len(est))
-    c[1].metric("Não trabalhados", int((~est["trabalhado"]).sum()))
+    c[1].metric("Não trabalhados", int((~est["trabalhado"]).sum()),
+                help="Inclui os clientes marcados para o próximo mês sem ligação antes: eles não contam como "
+                     "trabalhados.")
     c[2].metric("Retornos para hoje", int(est["retorno_hoje"].sum()))
     c[3].metric("Retornos vencidos", int(est["retorno_vencido"].sum()))
 

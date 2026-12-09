@@ -5,12 +5,14 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from core.comum import CONFIG_INDICADORES, PCT, cabecalho, campanhas_visiveis, escopo_clientes, repo, usuario
-from core.metricas import estado_atual, evolucao_semanal, indicadores, indicadores_estrategicos, para_excel
+from core.comum import (CONFIG_INDICADORES, PCT, cabecalho, campanhas_visiveis, escopo_clientes, pode_extrair,
+                        repo, usuario)
+from core.metricas import (PROXIMO_MES, estado_atual, evolucao_semanal, indicadores, indicadores_estrategicos,
+                           para_excel)
 from core.repo import agora
 
 TODAS = "__todas__"
-GRUPOS = ["CONVERTIDO", "EM ANDAMENTO", "AGENDADO", "TENTATIVA", "PERDIDO", "PENDENTE"]
+GRUPOS = ["CONVERTIDO", "EM ANDAMENTO", "AGENDADO", "TENTATIVA", "PERDIDO", PROXIMO_MES, "PENDENTE"]
 
 CONFIG = CONFIG_INDICADORES | {
     "lojas": st.column_config.NumberColumn("Lojas"),
@@ -233,6 +235,8 @@ def pagina():
                                         "registros": "Registros", "clientes": "Clientes trabalhados",
                                         "vendas": "Vendas", "ultimo": "Último registro"})
 
+    if not pode_extrair():
+        return
     st.divider()
     if st.button("Preparar resumo em Excel"):
         arq = para_excel({"regional": reg, "coordenacao": coord, "lojas": loja,

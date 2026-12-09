@@ -5,7 +5,7 @@ import pandas as pd
 import streamlit as st
 
 from core.comum import cabecalho, repo, usuario
-from core.metricas import para_excel
+from core.metricas import PROXIMO_MES, para_excel
 from core.storage import TABELAS
 
 PERFIS = ["LOJA", "COORDENADOR", "REGIONAL", "DIRETORIA", "ADMIN"]
@@ -261,7 +261,9 @@ def _status(r):
         "o antigo, senão o histórico perde a ligação.\n\n"
         "- **Conta contato**: falou com o cliente.  \n- **Convertido**: venda.  \n"
         "- **Final**: encerra o cliente (sai da fila de trabalho).  \n"
-        "- **Exige retorno**: a loja tem que informar a data de retorno."
+        "- **Exige retorno**: a loja tem que informar a data de retorno.  \n"
+        f"- Grupo **{PROXIMO_MES}**: cliente que só pode ser trabalhado no mês seguinte. Esse registro não "
+        "conta como trabalho (nem tentativa) e fica fora de perdas e da carteira em aberto."
     )
     s = r.tabela("status")
     for c in ["conta_contato", "convertido", "final", "exige_retorno", "ativo"]:
@@ -273,7 +275,8 @@ def _status(r):
             "ordem": st.column_config.NumberColumn("Ordem", step=1),
             "status": st.column_config.TextColumn("Status", required=True),
             "grupo": st.column_config.SelectboxColumn(
-                "Grupo", options=["TENTATIVA", "SEM CONTATO", "AGENDADO", "EM ANDAMENTO", "PERDIDO", "CONVERTIDO"],
+                "Grupo", options=["TENTATIVA", "SEM CONTATO", "AGENDADO", "EM ANDAMENTO", "PERDIDO", "CONVERTIDO",
+                                  PROXIMO_MES],
                 required=True),
             "conta_contato": st.column_config.CheckboxColumn("Conta contato"),
             "convertido": st.column_config.CheckboxColumn("Convertido"),
