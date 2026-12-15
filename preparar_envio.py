@@ -5,11 +5,26 @@ sai desta pasta limpa, que nunca tem credenciais (secrets.toml) nem dados (pasta
 
 Uso:  python preparar_envio.py
 """
+import json
+import re
 import shutil
+import sys
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent
 DESTINO = RAIZ / "envio_github"
+versao = re.search(r'VERSAO = "([^"]+)"', (RAIZ / "core" / "comum.py").read_text(encoding="utf-8")).group(1)
+
+# travas (só onde existe o controle de versões, ver GUIA_VERSOES.md): não regravar a cópia da versão online,
+# que é a base das correções, nem enviar uma versão sem uma correção que já está no ar
+controle = RAIZ / "controle_versoes.json"
+if controle.exists():
+    c = json.loads(controle.read_text(encoding="utf-8"))
+    if c["pendentes"]:
+        sys.exit(f"PARADO: a correção {c['pendentes'][0]['versao']} está online mas não nesta versão; se subisse, "
+                 "o erro voltaria. Abra o controle_versoes.bat e use a opção 6.")
+    if tuple(map(int, versao.split("."))) <= tuple(map(int, c["online"].split("."))):
+        sys.exit(f"PARADO: a versão online já é a {c['online']} e esta é a {versao}. Aumente VERSAO em core/comum.py.")
 
 ARQUIVOS = [
     "app.py", "requirements.txt", "README.md", ".gitignore", "gerar_base_exemplo.py", "preparar_envio.py", "configurar_teste.py",
@@ -45,13 +60,10 @@ for rel in copiados:
     print("  ", rel)
 
 # cópia de segurança desta versão, para voltar atrás se a publicação der problema
-import re  # noqa: E402
-
-versao = re.search(r'VERSAO = "([^"]+)"', (RAIZ / "core" / "comum.py").read_text(encoding="utf-8")).group(1)
 pasta_versoes = RAIZ / "versoes"
 pasta_versoes.mkdir(exist_ok=True)
 zip_versao = pasta_versoes / f"gestao-bases-lojas_v{versao}"
-ja_existia = zip_versao.with_suffix(".zip").exists()
+ja_existia = Path(f"{zip_versao}.zip").exists()
 shutil.make_archive(str(zip_versao), "zip", DESTINO)
 print(f"\nVersão {versao}: cópia guardada em {zip_versao}.zip")
 if ja_existia:

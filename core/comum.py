@@ -13,7 +13,7 @@ from .storage import GSheetsStorage, LocalStorage
 RAIZ = Path(__file__).resolve().parent.parent
 
 # Aumente a cada envio para o GitHub e registre a mudança em VERSOES.md
-VERSAO = "1.5.1"
+VERSAO = "1.5.2"
 
 
 def _segredo(chave: str, padrao=None):
@@ -176,6 +176,14 @@ def escopo_clientes(clientes: pd.DataFrame, u: dict) -> pd.DataFrame:
     return clientes
 
 
+def passagens_escopo(r: Repo, u: dict) -> pd.DataFrame:
+    """Passagens (cliente × loja × período) que o login enxerga, inclusive de clientes que já saíram.
+    Filtre pela base/loja e depois use metricas.medir()."""
+    from .metricas import passagens
+
+    return escopo_clientes(passagens(r.tabela("clientes"), r.tabela("transferencias")), u)
+
+
 def campanhas_visiveis(r: Repo, clientes_escopo: pd.DataFrame, incluir_inativas: bool = False) -> pd.DataFrame:
     c = r.tabela("campanhas")
     c = c[c["id_campanha"].isin(clientes_escopo["id_campanha"].unique())]
@@ -215,6 +223,11 @@ CONFIG_INDICADORES = {
     "convertidos": st.column_config.NumberColumn("Vendas"),
     "pct_convertido": st.column_config.NumberColumn("% venda", format="percent"),
     "retornos_vencidos": st.column_config.NumberColumn("Retornos vencidos"),
+    "recebidos": st.column_config.NumberColumn("Recebidos", help="Clientes que vieram por transferência"),
+    "cedidos": st.column_config.NumberColumn("Cedidos", help="Clientes que saíram por transferência"),
+    "cedidos_sem_trabalho": st.column_config.NumberColumn(
+        "Cedidos sem trabalhar", help="Saíram sem nenhuma tentativa. Se o % trabalhado subiu junto com este "
+                                      "número, subiu por saída de clientes, não por trabalho."),
     "registros_hoje": st.column_config.NumberColumn("Registros hoje"),
     "ultima_atividade": "Última atividade",
     "dias_sem_atividade": st.column_config.NumberColumn("Dias parada"),

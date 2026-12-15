@@ -4,24 +4,25 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from core.comum import cabecalho, cartoes, escolher_campanha, escopo_clientes, repo, usuario
-from core.metricas import atividade_diaria, estado_atual, indicadores
+from core.comum import cabecalho, cartoes, escolher_campanha, passagens_escopo, repo, usuario
+from core.metricas import atividade_diaria, indicadores, medir
 
 
 def pagina():
     r = repo()
     u = usuario()
     cabecalho("Meu painel")
-    cli = escopo_clientes(r.tabela("clientes"), u)
-    id_camp = escolher_campanha(r, cli, "camp_painel_loja", incluir_inativas=True)
+    pas = passagens_escopo(r, u)
+    id_camp = escolher_campanha(r, pas, "camp_painel_loja", incluir_inativas=True)
     if not id_camp:
         return
-    cli = cli[cli["id_campanha"] == id_camp]
-    trat = r.tabela("tratativas")
-    trat = trat[trat["id_campanha"] == id_camp]
-    est = estado_atual(cli, trat, r.tabela("status"))
-    ind = indicadores(est, trat).iloc[0]
+    pas, trat = medir(pas[pas["id_campanha"] == id_camp], r.tabela("tratativas"), r.tabela("status"))
+    est = pas[pas["atual"]]
+    ind = indicadores(pas, trat, ["loja_cod"]).iloc[0]
     cartoes(ind)
+    if ind["recebidos"] or ind["cedidos"]:
+        st.caption(f"Transferências: **{ind['recebidos']}** cliente(s) recebido(s) de outra loja e "
+                   f"**{ind['cedidos']}** cedido(s). O trabalho feito antes de ceder continua contando para a sua loja.")
 
     a, b = st.columns(2)
     with a:
@@ -30,7 +31,7 @@ def pagina():
         st.bar_chart(dist, x="Status", y="Clientes", horizontal=True, height=320)
     with b:
         st.subheader("Registros por dia (30 dias)")
-        ativ = atividade_diaria(trat, est["id_cliente"])
+        ativ = atividade_diaria(trat)
         st.bar_chart(ativ, y="registros", height=320)
 
     st.subheader("Por consultor")

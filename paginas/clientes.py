@@ -5,8 +5,8 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from core.comum import cabecalho, campanhas_visiveis, escopo_clientes, pode_extrair, repo, usuario
-from core.metricas import estado_atual, expandir_extras, para_excel, ultima_observacao
+from core.comum import cabecalho, campanhas_visiveis, passagens_escopo, pode_extrair, repo, usuario
+from core.metricas import expandir_extras, medir, para_excel, ultima_observacao
 from core.repo import agora
 from paginas.loja_base import ficha_cliente
 
@@ -16,7 +16,8 @@ def pagina():
     u = usuario()
     cabecalho("Clientes das lojas")
 
-    cli = escopo_clientes(r.tabela("clientes"), u)
+    cli = passagens_escopo(r, u)
+    cli = cli[cli["atual"]]
     camps = campanhas_visiveis(r, cli, incluir_inativas=True)
     if camps.empty:
         st.info("Nenhuma base carregada ainda.")
@@ -40,7 +41,7 @@ def pagina():
         cli = cli[cli["loja_cod"].isin(loja)]
 
     trat = r.tabela("tratativas")
-    est = estado_atual(cli, trat, r.tabela("status"))
+    est = medir(cli, trat, r.tabela("status"))[0]
     g1, g2 = st.columns([2, 1])
     sts = g1.multiselect("Status atual", sorted(est["status_atual"].unique()), key="cli_status", placeholder="Todos")
     busca = g2.text_input("Buscar", placeholder="nome, CPF ou telefone", key="cli_busca")
@@ -59,8 +60,11 @@ def pagina():
         "status": vis["status_atual"], "tentativas": vis["tentativas"],
         "ultima": vis["ultima_tratativa"].str[:16],
         "consultor": vis["consultor"].map(lambda c: f"{c} – {nomes[c]}" if c in nomes else c),
+        "recebido": (vis["recebido_cod"] + " em " + vis["inicio"].str[:10]).where(vis["n"] > 0, ""),
         "retorno": vis["data_retorno"], "obs": vis["id_cliente"].map(obs).fillna(""),
     })
+    if (vis["n"] == 0).all():
+        tabela = tabela.drop(columns="recebido")
     extras = expandir_extras(vis, reservados=tabela.columns)
     tabela = pd.concat([tabela, extras], axis=1)
 
@@ -71,7 +75,7 @@ def pagina():
         "loja": "Loja", "nome": "Cliente", "documento": "CPF", "telefone1": "Telefone",
         "status": "Status atual", "tentativas": st.column_config.NumberColumn("Tent."),
         "ultima": "Última tratativa", "consultor": "Último consultor", "retorno": "Retorno",
-        "obs": "Última observação"})
+        "recebido": "Recebido da loja", "obs": "Última observação"})
 
     if pode_extrair() and st.button("Preparar Excel desta lista", key="cli_excel"):
         st.download_button("Baixar Excel", para_excel({"clientes": tabela}),

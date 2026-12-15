@@ -5,10 +5,9 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from core.comum import (CONFIG_INDICADORES, PCT, cabecalho, campanhas_visiveis, escopo_clientes, pode_extrair,
+from core.comum import (CONFIG_INDICADORES, PCT, cabecalho, campanhas_visiveis, passagens_escopo, pode_extrair,
                         repo, usuario)
-from core.metricas import (PROXIMO_MES, estado_atual, evolucao_semanal, indicadores, indicadores_estrategicos,
-                           para_excel)
+from core.metricas import (PROXIMO_MES, evolucao_semanal, indicadores_estrategicos, medir, para_excel)
 from core.repo import agora
 
 TODAS = "__todas__"
@@ -23,13 +22,14 @@ CONFIG = CONFIG_INDICADORES | {
     "conv_sobre_contato": st.column_config.NumberColumn("Venda/contato", format="percent",
                                                         help="Vendas ÷ clientes com contato"),
     "dias_1a_tratativa": st.column_config.NumberColumn("Dias até 1º contato", format="%.1f",
-                                                       help="Média de dias entre a carga da base e a 1ª tratativa"),
+                                                       help="Média de dias entre receber o cliente (carga ou transferência) e a 1ª tratativa"),
     "pct_venda_base": PCT,
 }
 
 COLS_RESUMO = ["clientes", "lojas", "lojas_paradas", "pct_trabalhado", "tent_por_cliente", "pct_contato",
                "convertidos", "pct_convertido", "conv_sobre_contato", "em_aberto", "pct_perdido",
-               "retornos_vencidos", "dias_1a_tratativa", "ultima_atividade"]
+               "retornos_vencidos", "dias_1a_tratativa", "recebidos", "cedidos", "cedidos_sem_trabalho",
+               "ultima_atividade"]
 
 
 def _n(v) -> str:
@@ -41,7 +41,7 @@ def pagina():
     u = usuario()
     cabecalho("Visão estratégica")
 
-    cli = escopo_clientes(r.tabela("clientes"), u)
+    cli = passagens_escopo(r, u)
     camps = campanhas_visiveis(r, cli, incluir_inativas=True)
     if camps.empty:
         st.info("Nenhuma base carregada ainda.")
@@ -65,14 +65,13 @@ def pagina():
     dias = f[3].number_input("Loja parada: dias sem registro", 1, 30, 3, key="dir_dias")
 
     status = r.tabela("status")
-    trat = r.tabela("tratativas")
-    trat = trat[trat["id_cliente"].isin(cli["id_cliente"])]
-    est = estado_atual(cli, trat, status)
+    pas, trat = medir(cli, r.tabela("tratativas"), status)
+    est = pas[pas["atual"]]
     if est.empty:
         st.info("Nenhum cliente com esses filtros.")
         return
 
-    tot = indicadores_estrategicos(est.assign(_t="Total"), trat, camps, ["_t"], dias).iloc[0]
+    tot = indicadores_estrategicos(pas.assign(_t="Total"), trat, camps, ["_t"], dias).iloc[0]
     hoje = pd.Timestamp(agora().date())
     t7 = trat[pd.to_datetime(trat["data_hora"].str[:10], errors="coerce") > hoje - pd.Timedelta(days=7)]
     lojas_total = est["loja_cod"].nunique()
@@ -138,9 +137,9 @@ def pagina():
     st.subheader("Comparativo")
     abas = st.tabs(["Por regional", "Por coordenação", "Por loja", "Esforço × resultado", "Destaques",
                     "Evolução semanal", "Por base", "Consultores"])
-    reg = indicadores_estrategicos(est, trat, camps, ["regional"], dias)
-    coord = indicadores_estrategicos(est, trat, camps, ["regional", "coordenador"], dias)
-    loja = indicadores_estrategicos(est, trat, camps, ["regional", "coordenador", "loja_cod", "loja_nome"], dias)
+    reg = indicadores_estrategicos(pas, trat, camps, ["regional"], dias)
+    coord = indicadores_estrategicos(pas, trat, camps, ["regional", "coordenador"], dias)
+    loja = indicadores_estrategicos(pas, trat, camps, ["regional", "coordenador", "loja_cod", "loja_nome"], dias)
 
     with abas[0]:
         st.dataframe(reg[["regional"] + COLS_RESUMO].sort_values("pct_trabalhado", ascending=False),
@@ -157,6 +156,8 @@ def pagina():
         st.caption("Cada ponto é uma loja (tamanho = clientes na base). Direita = trabalhou mais a base; "
                    "acima = vendeu mais. Lojas embaixo à esquerda precisam de atenção; embaixo à direita "
                    "trabalham, mas convertem pouco.")
+        loja_todas = loja
+        loja = loja[loja["clientes"] > 0]  # loja que cedeu toda a carteira fica só na aba Por loja
         med_x, med_y = loja["pct_trabalhado"].median(), loja["pct_convertido"].median()
         pontos = alt.Chart(loja).mark_circle(opacity=0.75).encode(
             x=alt.X("pct_trabalhado:Q", title="% da base trabalhada", axis=alt.Axis(format="%")),
@@ -194,7 +195,7 @@ def pagina():
                            "ultima_atividade", "dias_sem_atividade"]].head(10),
                          hide_index=True, width="stretch", column_config=CONFIG)
     with abas[5]:
-        sem = evolucao_semanal(est, trat, status)
+        sem = evolucao_semanal(pas, trat, status)
         if sem.empty:
             st.info("Ainda não há registros.")
         else:
@@ -211,7 +212,7 @@ def pagina():
                 column_config={"semana": "Semana", "registros": "Registros", "clientes_novos": "Clientes novos",
                                "vendas": "Vendas"})
     with abas[6]:
-        por_base = indicadores_estrategicos(est, trat, camps, ["id_campanha"], dias).merge(
+        por_base = indicadores_estrategicos(pas, trat, camps, ["id_campanha"], dias).merge(
             camps[["id_campanha", "nome", "data_carga", "ativa"]], on="id_campanha", how="left")
         por_base["dias_no_ar"] = (hoje - pd.to_datetime(por_base["data_carga"].str[:10])).dt.days
         st.caption("Compara as bases carregadas (use o filtro *Base / campanha* para incluir as encerradas).")
@@ -239,7 +240,7 @@ def pagina():
         return
     st.divider()
     if st.button("Preparar resumo em Excel"):
-        arq = para_excel({"regional": reg, "coordenacao": coord, "lojas": loja,
-                          "evolucao_semanal": evolucao_semanal(est, trat, status).reset_index()})
+        arq = para_excel({"regional": reg, "coordenacao": coord, "lojas": loja_todas,
+                          "evolucao_semanal": evolucao_semanal(pas, trat, status).reset_index()})
         st.download_button("Baixar Excel", arq, f"visao_estrategica_{agora():%Y%m%d_%H%M}.xlsx",
                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")

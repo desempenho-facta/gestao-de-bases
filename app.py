@@ -6,7 +6,8 @@ import streamlit as st
 
 from core.comum import (RAIZ, VERSAO, bloquear_download_tabelas, cabecalho, eh_teste, estilo, gerar_token,
                         ler_token, repo, usuario)
-from paginas import admin, carregar_base, clientes, diretoria, loja_base, loja_painel, painel_geral
+from paginas import (admin, carregar_base, clientes, diretoria, loja_base, loja_painel, painel_geral,
+                     transferencias)
 
 from PIL import Image  # noqa: E402  (caminho de rede M:\ não é aceito como page_icon; passa a imagem)
 
@@ -79,12 +80,14 @@ def main():
         paginas = [
             st.Page(painel_geral.pagina, title="Painel das lojas", icon="📊", url_path="painel", default=True),
             st.Page(clientes.pagina, title="Clientes", icon="👥", url_path="clientes"),
+            st.Page(transferencias.pagina, title="Transferir clientes", icon="🔁", url_path="transferencias"),
         ]
     elif u["perfil"] == "DIRETORIA":
         paginas = [
             st.Page(diretoria.pagina, title="Visão estratégica", icon="🧭", url_path="estrategica", default=True),
             st.Page(painel_geral.pagina, title="Painel das lojas", icon="📊", url_path="painel"),
             st.Page(clientes.pagina, title="Clientes", icon="👥", url_path="clientes"),
+            st.Page(transferencias.pagina, title="Transferências", icon="🔁", url_path="transferencias"),
         ]
     elif u["perfil"] == "ADMIN":
         paginas = {
@@ -92,6 +95,7 @@ def main():
                 st.Page(painel_geral.pagina, title="Painel das lojas", icon="📊", url_path="painel", default=True),
                 st.Page(diretoria.pagina, title="Visão estratégica", icon="🧭", url_path="estrategica"),
                 st.Page(clientes.pagina, title="Clientes", icon="👥", url_path="clientes"),
+                st.Page(transferencias.pagina, title="Transferir clientes", icon="🔁", url_path="transferencias"),
             ],
             "Gestão": [
                 st.Page(carregar_base.pagina, title="Carregar base", icon="📤", url_path="carregar"),

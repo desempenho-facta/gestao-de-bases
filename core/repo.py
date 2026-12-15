@@ -59,6 +59,7 @@ class Repo:
         self.t: dict[str, pd.DataFrame] = {}
         self.pendentes: list[dict] = []  # tratativas ainda não gravadas
         self.em_voo: list[dict] = []  # tratativas sendo gravadas agora
+        self.transf_recentes: list[dict] = []  # já gravadas; protege de uma recarga que leu a aba antes
         self.ultima_recarga = 0.0
         self.ultima_gravacao: str | None = None
         self.erro_gravacao: str | None = None
@@ -71,7 +72,8 @@ class Repo:
     # ------------------------------------------------------------------ carga
     def _inicializar(self, senha_admin: str) -> None:
         if self.t["status"].empty:
-            df = pd.DataFrame(STATUS_PADRAO, columns=[c for c in TABELAS["status"] if c != "ativo"])
+            df = pd.DataFrame(STATUS_PADRAO, columns=[c for c in TABELAS["status"]
+                                                        if c not in ("ativo", "permite_transferir")])
             df["ativo"] = "S"
             self.salvar_tabela("status", df)
         if self.t["usuarios"].empty:
@@ -91,6 +93,11 @@ class Repo:
                 extra = pd.DataFrame(nao_gravadas, columns=TABELAS["tratativas"])
                 tr = pd.concat([novos["tratativas"], extra], ignore_index=True)
                 novos["tratativas"] = tr.drop_duplicates("id_evento", keep="first")
+            if self.transf_recentes:
+                extra = pd.DataFrame(self.transf_recentes, columns=TABELAS["transferencias"])
+                novos["transferencias"] = pd.concat([novos["transferencias"], extra], ignore_index=True) \
+                    .drop_duplicates("id_transf", keep="first")
+                self.transf_recentes = self.transf_recentes[-5000:]
             self.t = novos
             self.ultima_recarga = time.time()
 
@@ -139,6 +146,81 @@ class Repo:
                 self.pendentes.extend(eventos)
         return len(eventos)
 
+    # -------------------------------------------------------- transferências
+    def lojas_atuais(self, ids) -> dict[str, str]:
+        """{id_cliente: código da loja onde ele está agora}."""
+        from .metricas import transferencias_ativas
+
+        ids = set(ids)
+        with self.lock:
+            c, t = self.t["clientes"], self.tabela("transferencias")
+        c = c[c["id_cliente"].isin(ids)]
+        t = transferencias_ativas(t[t["id_cliente"].isin(ids)])
+        return dict(zip(c["id_cliente"], c["loja_cod"])) | dict(zip(t["id_cliente"], t["destino_cod"]))
+
+    def _carteira(self, ids) -> pd.DataFrame:
+        from .metricas import medir, passagens
+
+        c = self.t["clientes"]
+        pas = passagens(c[c["id_cliente"].isin(set(ids))], self.tabela("transferencias"))
+        return medir(pas, self.t["tratativas"], self.t["status"])[0]
+
+    def _gravar_transferencias(self, regs: list[dict]) -> None:
+        """Grava na hora (não entra na fila): só muda a memória se a planilha aceitou. Chamar com o lock."""
+        df = pd.DataFrame(regs, columns=TABELAS["transferencias"])
+        self.s.acrescentar("transferencias", df)
+        self.t["transferencias"] = pd.concat([self.tabela("transferencias"), df], ignore_index=True)
+        self.transf_recentes.extend(regs)
+
+    def transferir(self, pares: list[tuple[str, dict]], motivo: str, observacao: str, u: dict) -> tuple[int, int]:
+        """pares: (id_cliente, {loja_cod, loja_nome, coordenador, regional} de destino).
+        Confere tudo de novo na hora de gravar (a loja pode ter tabulado enquanto o coordenador escolhia).
+        Devolve (transferidos, recusados)."""
+        from .metricas import motivo_bloqueio
+
+        if not pares:
+            return 0, 0
+        with self.lock:
+            est = self._carteira([i for i, _ in pares])
+            est = est[est["atual"]]
+            est["bloqueio"] = motivo_bloqueio(est, self.t["status"])
+            est = est.set_index("id_cliente")
+            momento, lote, regs = agora_txt(), uuid.uuid4().hex[:10], []
+            for i, d in dict(pares).items():
+                if i not in est.index:
+                    continue
+                o = est.loc[i]
+                if o["bloqueio"] or o["loja_cod"] == d["loja_cod"] or not _no_escopo(o, u) or not _no_escopo(d, u):
+                    continue
+                regs.append({
+                    "id_transf": uuid.uuid4().hex[:16], "data_hora": momento, "id_lote": lote, "id_cliente": i,
+                    "id_campanha": o["id_campanha"], "status_saida": o["status_atual"], "motivo": motivo,
+                    "observacao": observacao.strip(), "origem_cod": o["loja_cod"], "origem_nome": o["loja_nome"],
+                    "origem_coord": o["coordenador"], "origem_regional": o["regional"],
+                    "destino_cod": d["loja_cod"], "destino_nome": d["loja_nome"], "destino_coord": d["coordenador"],
+                    "destino_regional": d["regional"], "usuario": u["login"], "perfil": u["perfil"], "desfaz": ""})
+            if regs:
+                self._gravar_transferencias(regs)
+        return len(regs), len(pares) - len(regs)
+
+    def desfazer_transferencias(self, ids_transf: list[str], u: dict) -> tuple[int, int]:
+        """Cancela transferências enquanto a loja nova não registrou nada. Devolve (desfeitas, recusadas)."""
+        with self.lock:
+            t = self.tabela("transferencias")
+            t = t[t["id_transf"].isin(set(ids_transf)) & (t["desfaz"] == "")]
+            pas = self._carteira(t["id_cliente"])
+            livres = set(pas.loc[pas["atual"] & pas["ultima_tratativa"].eq(""), "id_transf"]) - {""}
+            momento, regs = agora_txt(), []
+            for x in t[t["id_transf"].isin(livres)].to_dict("records"):
+                origem = {"coordenador": x["origem_coord"], "regional": x["origem_regional"]}
+                destino = {"coordenador": x["destino_coord"], "regional": x["destino_regional"]}
+                if _no_escopo(origem, u) and _no_escopo(destino, u):
+                    regs.append(x | {"id_transf": uuid.uuid4().hex[:16], "data_hora": momento,
+                                     "usuario": u["login"], "perfil": u["perfil"], "desfaz": x["id_transf"]})
+            if regs:
+                self._gravar_transferencias(regs)
+        return len(regs), len(set(ids_transf)) - len(regs)
+
     def _laco_gravacao(self) -> None:
         espera = self.INTERVALO_GRAVACAO
         while True:
@@ -178,10 +260,13 @@ class Repo:
         """Apaga de vez uma base: tratativas, clientes e a linha da campanha (ou só as tratativas).
         Lê cada aba do armazenamento antes de regravar, para não perder o que já foi gravado.
         Devolve quantas linhas saíram de cada aba."""
-        tabelas = ["tratativas"] if so_tratativas else ["tratativas", "clientes", "campanhas"]
+        # zerar só o histórico mantém cada cliente na loja em que está hoje
+        tabelas = ["tratativas"] + ([] if so_tratativas else ["clientes", "campanhas", "transferencias"])
         removidas = {}
         with self.lock:  # segura novos registros enquanto regrava
             self.pendentes = [e for e in self.pendentes if e["id_campanha"] != id_camp]
+            if not so_tratativas:
+                self.transf_recentes = [e for e in self.transf_recentes if e["id_campanha"] != id_camp]
             for nome in tabelas:
                 df = self.s.ler(nome)
                 fica = df[df["id_campanha"] != id_camp]
@@ -290,6 +375,13 @@ class Repo:
         u.loc[u["login"] == login, "senha_hash"] = auth.gerar_hash(senha)
         self.salvar_tabela("usuarios", u)
         return senha
+
+
+def _no_escopo(loja, u: dict) -> bool:
+    """O login pode mexer nesta loja? Coordenador: a coordenação dele; Regional: a regional; Admin: todas."""
+    esc = str(u.get("escopo", "")).upper()
+    return {"ADMIN": True, "COORDENADOR": str(loja["coordenador"]).upper() == esc,
+            "REGIONAL": str(loja["regional"]).upper() == esc}.get(u.get("perfil"), False)
 
 
 def extras_para_dict(txt: str) -> dict:

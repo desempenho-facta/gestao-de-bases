@@ -4,9 +4,9 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from core.comum import (cabecalho, CONFIG_INDICADORES, campanhas_visiveis, cartoes, escopo_clientes, pode_extrair,
+from core.comum import (cabecalho, CONFIG_INDICADORES, campanhas_visiveis, cartoes, passagens_escopo, pode_extrair,
                         repo, usuario)
-from core.metricas import PROXIMO_MES, atividade_diaria, estado_atual, expandir_extras, indicadores, para_excel
+from core.metricas import PROXIMO_MES, atividade_diaria, expandir_extras, indicadores, medir, para_excel
 from core.repo import agora
 
 TODAS = "__todas__"
@@ -62,7 +62,7 @@ def pagina():
     u = usuario()
     cabecalho("Painel das lojas")
 
-    cli = escopo_clientes(r.tabela("clientes"), u)
+    cli = passagens_escopo(r, u)
     camps = campanhas_visiveis(r, cli, incluir_inativas=True)
     if camps.empty:
         st.info("Nenhuma base carregada ainda.")
@@ -88,28 +88,28 @@ def pagina():
         cli = cli[cli["coordenador"].isin(coord_sel)]
     dias_alerta = f[3].number_input("Alerta: dias sem atividade", 1, 30, 2, key="f_dias")
 
-    trat = r.tabela("tratativas")
-    trat = trat[trat["id_cliente"].isin(cli["id_cliente"])]
-    est = estado_atual(cli, trat, r.tabela("status"))
+    pas, trat = medir(cli, r.tabela("tratativas"), r.tabela("status"))
+    est = pas[pas["atual"]]
     if est.empty:
         st.info("Nenhum cliente com esses filtros.")
         return
 
-    cartoes(indicadores(est, trat).iloc[0])
+    cartoes(indicadores(pas, trat).iloc[0])
     st.caption(f"Atualizado em {agora():%d/%m/%Y %H:%M}. As tratativas aparecem aqui assim que a loja salva.")
 
-    por_loja = indicadores(est, trat, ["regional", "coordenador", "loja_cod", "loja_nome"])
-    paradas = por_loja[por_loja["dias_sem_atividade"].isna() | (por_loja["dias_sem_atividade"] >= dias_alerta)]
+    por_loja = indicadores(pas, trat, ["regional", "coordenador", "loja_cod", "loja_nome"])
+    paradas = por_loja[por_loja["clientes"] > 0]
+    paradas = paradas[paradas["dias_sem_atividade"].isna() | (paradas["dias_sem_atividade"] >= dias_alerta)]
 
     abas = st.tabs(["Por loja", "Por coordenador", "Por regional", "Lojas paradas", "Atividade", "Status"])
     with abas[0]:
         st.dataframe(por_loja.sort_values("pct_trabalhado"), hide_index=True, width="stretch",
                      column_config=CONFIG_INDICADORES, height=520)
     with abas[1]:
-        st.dataframe(indicadores(est, trat, ["regional", "coordenador"]).sort_values("pct_trabalhado"),
+        st.dataframe(indicadores(pas, trat, ["regional", "coordenador"]).sort_values("pct_trabalhado"),
                      hide_index=True, width="stretch", column_config=CONFIG_INDICADORES)
     with abas[2]:
-        st.dataframe(indicadores(est, trat, ["regional"]).sort_values("pct_trabalhado"),
+        st.dataframe(indicadores(pas, trat, ["regional"]).sort_values("pct_trabalhado"),
                      hide_index=True, width="stretch", column_config=CONFIG_INDICADORES)
     with abas[3]:
         nunca = paradas["dias_sem_atividade"].isna().sum()
@@ -121,7 +121,7 @@ def pagina():
             hide_index=True, width="stretch", column_config=CONFIG_INDICADORES)
     with abas[4]:
         st.subheader("Registros por dia (30 dias)")
-        st.bar_chart(atividade_diaria(trat, est["id_cliente"]), y="registros", height=300)
+        st.bar_chart(atividade_diaria(trat), y="registros", height=300)
         if not trat.empty:
             st.subheader("Registros por hora do dia")
             hora = trat["data_hora"].str[11:13].value_counts().sort_index().rename_axis("hora")
@@ -144,9 +144,14 @@ def pagina():
                 "primeira_tratativa", "ultima_tratativa", "data_retorno", "consultor", "observacao"]
         nomes = r.nomes_consultores()
         est = est.assign(consultor_nome=est["consultor"].map(nomes).fillna(""))
+        trat = trat[["id_evento", "data_hora", "id_cliente", "id_campanha", "loja_cod", "status", "observacao",
+                     "data_retorno", "consultor", "usuario"]]
         trat = trat.assign(consultor_nome=trat["consultor"].map(nomes).fillna(""))
+        transf = r.tabela("transferencias")
+        transf = transf[transf["id_cliente"].isin(pas["id_cliente"])]
         cols.insert(cols.index("consultor") + 1, "consultor_nome")
         clientes_xl = pd.concat([est[cols], expandir_extras(est, reservados=cols)], axis=1)
-        arq = para_excel({"resumo_lojas": por_loja, "status_clientes": clientes_xl, "tratativas": trat})
+        arq = para_excel({"resumo_lojas": por_loja, "status_clientes": clientes_xl, "tratativas": trat,
+                          "transferencias": transf})
         st.download_button("Baixar Excel", arq, f"acompanhamento_bases_{agora():%Y%m%d_%H%M}.xlsx",
                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")

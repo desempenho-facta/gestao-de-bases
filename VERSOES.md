@@ -6,6 +6,25 @@ e aparece na barra lateral do sistema, para conferir o que está no ar.
 Numeração `X.Y.Z`: **Z** = correção, **Y** = funcionalidade nova, **X** = mudança que exige ação
 (ex.: nova coluna na planilha, novo campo no Secrets).
 
+## 1.5.2 — 15/12/2026
+- **Troca de clientes entre lojas** (nova página **Transferir clientes**): o Coordenador transfere entre as lojas da
+  coordenação dele, o Regional entre as da regional e o Admin em toda a Rede. A Diretoria só acompanha.
+  - Escolha por loja de origem, status, marcação na lista ou quantidade; uma ou mais lojas de destino; motivo
+    obrigatório; resumo antes de confirmar; dá para desfazer enquanto a loja nova não registrar nada.
+  - Pode: não trabalhado, SEM CONTATO, NÃO LOCALIZADO, SEM INTERESSE. Só com retorno vencido: AGENDAMENTO, RETORNO
+    CONTATO, EM NEGOCIAÇÃO. Não pode: FECHADO, POLITICA INTERNA, SEM OPERAÇÕES DISPONÍVEIS e grupo PRÓXIMO MÊS.
+    A regra muda em Administração → Status → **Permite transferir**. Limite de 2 trocas por cliente em cada base.
+- **Medição antes × depois**: tentativas, contatos e vendas ficam com a loja que fez. Na loja nova o cliente entra como
+  RECEBIDO (A TRABALHAR). Por coordenação, regional e Rede cada cliente conta uma vez só.
+  - Painéis ganham **Recebidos**, **Cedidos** e **Cedidos sem trabalhar**.
+- Loja: lista **Recebidos**, coluna "Recebido da loja" e histórico anterior na ficha, com a loja de cada registro.
+- **Correção importante**: com duas pessoas da mesma loja na tela ao mesmo tempo, a tratativa podia ser gravada em
+  **outro cliente** (a lista mudava de ordem enquanto a pessoa preenchia). Agora a lista fica parada até salvar.
+- **Correção**: em Meu painel, "Por consultor" mostrava consultores de todas as lojas da base; agora só os da loja.
+- **Planilha**: aba nova `transferencias` e coluna `permite_transferir` em `status` (criadas sozinhas). Secrets não muda.
+- Muda `app.py`, `core/` (`storage.py`, `repo.py`, `metricas.py`, `comum.py`), `paginas/` (todas, menos
+  `carregar_base.py`), nova `paginas/transferencias.py`, e este arquivo.
+
 ## 1.5.1 — 09/12/2026
 - **Novo grupo de status PRÓXIMO MÊS** (ex.: APTO PARA REFIN FIM DO MÊS), para cliente que só pode ser
   trabalhado no mês seguinte. Registrar esse status não soma tentativa nem conta o cliente como trabalhado

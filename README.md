@@ -42,13 +42,13 @@ pelo pip). Não roda se o `secrets.toml` apontar para uma planilha sem `ambiente
 Pelo PowerShell:
 
 ```powershell
-cd M:\DESEMPENHO_COMERCIAL\MIKE\claude\gestao-bases-lojas
+cd M:\DESEMPENHO_COMERCIAL\AUTOMACOES_RELATORIOS\APLICATIVOS\GESTAO_BASES_LOJAS
 python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
 Os comandos acima são para o **PowerShell**. No **Prompt de Comando (cmd)**, troque a primeira linha por
-`cd /d M:\DESEMPENHO_COMERCIAL\MIKE\claude\gestao-bases-lojas`: sem o `/d`, o cmd não muda de unidade (C: → M:).
+`cd /d M:\DESEMPENHO_COMERCIAL\AUTOMACOES_RELATORIOS\APLICATIVOS\GESTAO_BASES_LOJAS`: sem o `/d`, o cmd não muda de unidade (C: → M:).
 
 Primeiro acesso: login `admin`, senha `admin123` (troque em Administração → Usuários).
 Os dados ficam em `dados\*.csv`. Para testar, use `exemplo\base_exemplo.xlsx` (dados inventados; gere de novo com
@@ -77,7 +77,7 @@ Os dados ficam em `dados\*.csv`. Para testar, use `exemplo\base_exemplo.xlsx` (d
 2. **Separar os arquivos que podem subir**. Pelo site, o `.gitignore` **não** protege nada: tudo o que for
    arrastado sobe. Por isso o envio sai sempre de uma pasta limpa, montada por este comando:
    ```powershell
-   cd M:\DESEMPENHO_COMERCIAL\MIKE\claude\gestao-bases-lojas; python preparar_envio.py
+   cd M:\DESEMPENHO_COMERCIAL\AUTOMACOES_RELATORIOS\APLICATIVOS\GESTAO_BASES_LOJAS; python preparar_envio.py
    ```
    Ele cria a pasta `envio_github` só com o código, o visual e a base de exemplo (dados inventados).
    **Nunca** entram `secrets.toml`, a pasta `dados` ou bases reais de clientes. Envie sempre a partir dela.
@@ -142,7 +142,7 @@ Administração → Consultores → subir Excel ou CSV com **uma linha por consu
 
 **Rotina semanal a partir do D-1** (só no computador da Monitoria, não vai para o GitHub):
 ```powershell
-cd M:\DESEMPENHO_COMERCIAL\MIKE\claude\gestao-bases-lojas; python gerar_consultores_d1.py
+cd M:\DESEMPENHO_COMERCIAL\AUTOMACOES_RELATORIOS\APLICATIVOS\GESTAO_BASES_LOJAS; python gerar_consultores_d1.py
 ```
 Pega o `analitico_lojas_*.csv` mais recente de `AUTOMACOES_RELATORIOS\D-1\historico`, tira vagas (`V-xx`),
 `SUPERVISOR`, "sem consultor" e vendas de transferidos, e grava `cadastros\consultores_D1_<data>.xlsx`.
@@ -170,7 +170,7 @@ Montar uma vez (com **conta de serviço própria de teste**, que não enxerga a 
 4. **Montar o secrets local** (guarda o anterior como `secrets_anterior_<data>.toml`, testa a conexão e
    confirma que a conta de teste não abre a planilha anterior):
    ```powershell
-   cd M:\DESEMPENHO_COMERCIAL\MIKE\claude\gestao-bases-lojas; python configurar_teste.py "C:\caminho\chave-teste.json" "URL da planilha de teste"
+   cd M:\DESEMPENHO_COMERCIAL\AUTOMACOES_RELATORIOS\APLICATIVOS\GESTAO_BASES_LOJAS; python configurar_teste.py "C:\caminho\chave-teste.json" "URL da planilha de teste"
    ```
 5. Rode `python -m streamlit run app.py`. A faixa do topo mostra **AMBIENTE DE TESTE** em vermelho.
    Na primeira vez o sistema cria as abas; carregue `exemplo\base_exemplo.xlsx` e
@@ -184,6 +184,8 @@ Regras:
 - A planilha de teste pode ser apagada e recriada quando quiser.
 
 ## Testar e publicar uma nova versão
+
+Correção urgente, melhoria ou voltar versão: veja o passo a passo em `GUIA_VERSOES.md` (só na pasta do `M:`).
 
 O Secrets do Streamlit Cloud **não muda** numa atualização de código. Só mexa nele se a nova versão pedir
 um campo novo (isso vem anotado em `VERSOES.md`).

@@ -5,9 +5,10 @@ import pandas as pd
 import streamlit as st
 
 from core.comum import cabecalho, repo, usuario
-from core.metricas import PROXIMO_MES, para_excel
+from core.metricas import PROXIMO_MES, para_excel, regra_transferir
 from core.storage import TABELAS
 
+TRANSFERIR = {"S": "Sim", "N": "Não", "V": "Só com retorno vencido"}
 PERFIS = ["LOJA", "COORDENADOR", "REGIONAL", "DIRETORIA", "ADMIN"]
 
 
@@ -159,18 +160,20 @@ def _excluir_base(r, camps: pd.DataFrame):
     acao = st.radio("O que fazer", ["Excluir a base inteira", "Só zerar o histórico de tratativas"],
                     key="exc_acao", captions=[
                         "Apaga os clientes, as tratativas e a própria base. Some de todas as telas e painéis.",
-                        "A base continua; todos os clientes voltam para NÃO TRABALHADO.",
+                        "A base continua; nenhum cliente terá trabalho registrado. Quem foi transferido fica na loja atual.",
                     ])
     so_trat = acao.startswith("Só")
     cli = r.tabela("clientes")
     cli = cli[cli["id_campanha"] == id_camp]
     trat = r.tabela("tratativas")
     trat = trat[trat["id_campanha"] == id_camp]
+    transf = r.tabela("transferencias")
+    transf = transf[transf["id_campanha"] == id_camp]
     st.warning(f"Vai apagar da planilha: **{len(trat):,} tratativas**".replace(",", ".")
                + ("" if so_trat else f" e **{len(cli):,} clientes**".replace(",", "."))
                + ". Não tem como desfazer. Os logins das lojas continuam.")
 
-    st.download_button("1. Baixar cópia de segurança (Excel)", para_excel({"clientes": cli, "tratativas": trat}),
+    st.download_button("1. Baixar cópia de segurança (Excel)", para_excel({"clientes": cli, "tratativas": trat, "transferencias": transf}),
                        f"copia_base_{id_camp}.xlsx", key="exc_copia",
                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     nome = camps.loc[camps["id_campanha"] == id_camp, "nome"].iat[0]
@@ -263,11 +266,14 @@ def _status(r):
         "- **Final**: encerra o cliente (sai da fila de trabalho).  \n"
         "- **Exige retorno**: a loja tem que informar a data de retorno.  \n"
         f"- Grupo **{PROXIMO_MES}**: cliente que só pode ser trabalhado no mês seguinte. Esse registro não "
-        "conta como trabalho (nem tentativa) e fica fora de perdas e da carteira em aberto."
+        "conta como trabalho (nem tentativa) e fica fora de perdas e da carteira em aberto.  \n"
+        "- **Permite transferir**: se o coordenador pode passar o cliente para outra loja. "
+        "'Só com retorno vencido' protege quem a loja ainda está atendendo."
     )
     s = r.tabela("status")
     for c in ["conta_contato", "convertido", "final", "exige_retorno", "ativo"]:
         s[c] = s[c] == "S"
+    s["permite_transferir"] = s["status"].map(regra_transferir(r.tabela("status"))).map(TRANSFERIR)
     s["ordem"] = pd.to_numeric(s["ordem"], errors="coerce")
     ed = st.data_editor(
         s.sort_values("ordem"), hide_index=True, width="stretch", num_rows="dynamic", key="ed_status",
@@ -283,6 +289,8 @@ def _status(r):
             "final": st.column_config.CheckboxColumn("Final"),
             "exige_retorno": st.column_config.CheckboxColumn("Exige retorno"),
             "ativo": st.column_config.CheckboxColumn("Ativo"),
+            "permite_transferir": st.column_config.SelectboxColumn(
+                "Permite transferir", options=list(TRANSFERIR.values()), width="medium"),
         },
     )
     if st.button("Salvar status"):
@@ -293,6 +301,7 @@ def _status(r):
             return
         for c in ["conta_contato", "convertido", "final", "exige_retorno", "ativo"]:
             ed[c] = ed[c].fillna(False).map({True: "S", False: "N"})
+        ed["permite_transferir"] = ed["permite_transferir"].map({v: k for k, v in TRANSFERIR.items()}).fillna("")
         ed["ordem"] = ed["ordem"].fillna(99).astype(int).astype(str)
         r.salvar_tabela("status", ed[TABELAS["status"]])
         st.success("Status salvos.")

@@ -15,7 +15,8 @@ import pandas as pd
 
 TABELAS: dict[str, list[str]] = {
     "usuarios": ["login", "senha_hash", "perfil", "escopo", "nome", "ativo", "criado_em"],
-    "status": ["ordem", "status", "grupo", "conta_contato", "convertido", "final", "exige_retorno", "ativo"],
+    "status": ["ordem", "status", "grupo", "conta_contato", "convertido", "final", "exige_retorno", "ativo",
+               "permite_transferir"],  # S, N ou V (só com retorno vencido); vazio = regra padrão (metricas.regra_transferir)
     "campanhas": ["id_campanha", "nome", "descricao", "data_carga", "carregado_por", "qtd_clientes", "ativa",
                   "canal"],  # canal: LOJA (vazio = LOJA) ou CALL CENTER
     "clientes": [
@@ -26,6 +27,13 @@ TABELAS: dict[str, list[str]] = {
     "tratativas": [
         "id_evento", "data_hora", "id_cliente", "id_campanha", "loja_cod",
         "status", "observacao", "data_retorno", "consultor", "usuario",
+    ],
+    # troca de clientes entre lojas: só acréscimo. A aba "clientes" nunca muda; a loja atual é o destino da
+    # última transferência válida. Linha com `desfaz` preenchido cancela a transferência daquele id.
+    "transferencias": [
+        "id_transf", "data_hora", "id_lote", "id_cliente", "id_campanha", "status_saida", "motivo", "observacao",
+        "origem_cod", "origem_nome", "origem_coord", "origem_regional",
+        "destino_cod", "destino_nome", "destino_coord", "destino_regional", "usuario", "perfil", "desfaz",
     ],
     # quem baixou base com dados de clientes (arquivo do discador)
     "downloads": ["data_hora", "login", "perfil", "id_campanha", "nome_base", "qtd_clientes", "filtro"],
