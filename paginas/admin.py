@@ -17,17 +17,71 @@ def pagina():
     cabecalho("Administração")
     if r.senha_admin_padrao:
         st.warning("O login **admin** está com a senha inicial. Troque na aba **Usuários**.")
-    abas = st.tabs(["Bases / campanhas", "Usuários", "Consultores", "Status", "Sistema"])
+    abas = st.tabs(["Bases / campanhas", "Usuários", "Lojas", "Consultores", "Status", "Sistema"])
     with abas[0]:
         _campanhas(r)
     with abas[1]:
         _usuarios(r)
     with abas[2]:
-        _consultores(r)
+        _lojas(r)
     with abas[3]:
-        _status(r)
+        _consultores(r)
     with abas[4]:
+        _status(r)
+    with abas[5]:
         _sistema(r)
+
+
+def _lojas(r):
+    from core.repo import agora_txt
+    from paginas.carregar_base import _ler
+
+    if msg := st.session_state.pop("msg_lojas", None):
+        st.success(msg)
+    st.markdown(
+        "Lojas da **Hierarquia Matriz**. Com este cadastro, a loja nova pode ter **login** e **receber clientes por "
+        "transferência** antes de ter clientes em alguma base. O arquivo novo **substitui** o cadastro inteiro.")
+    atual = r.tabela("lojas")
+    if atual.empty:
+        st.info("Nenhuma loja cadastrada ainda. Por enquanto, só aparecem as lojas que têm clientes em alguma base.")
+    else:
+        st.caption(f"{len(atual)} lojas · atualizado em {atual['atualizado_em'].max()}")
+    todas = r.lojas()
+    us = r.tabela("usuarios")
+    sem = todas[~todas["loja_cod"].isin(us.loc[us["perfil"] == "LOJA", "escopo"])]
+    if not todas.empty:
+        st.markdown(f"**Lojas sem login: {len(sem)}**" + (" · crie em **Usuários → Criar login**" if len(sem) else ""))
+    if not sem.empty:
+        st.dataframe(sem, hide_index=True, width="stretch", height=min(38 + 35 * len(sem), 280), column_config={
+            "loja_cod": "Código", "loja_nome": "Loja", "coordenador": "Coordenador", "regional": "Regional"})
+
+    versao = st.session_state.setdefault("versao_lojas", 0)
+    arq = st.file_uploader("Subir cadastro de lojas (substitui o atual)", type=["xlsx", "xls", "csv"],
+                           key=f"up_lojas_{versao}")
+    if not arq:
+        return
+    df = _ler(arq.name, arq.getvalue())
+    campos = {"loja_cod": "COD_LOJA", "loja_nome": "NOME_LOJA", "coordenador": "COORDENADOR", "regional": "REGIONAL"}
+    falta = [c for c in campos.values() if c not in df.columns]
+    if falta:
+        st.error("O arquivo não tem a(s) coluna(s) **" + ", ".join(falta) + "**. Use o arquivo **lojas_** gerado "
+                 "pelo atualizar_consultores.bat.")
+        return
+    novo = pd.DataFrame({k: df[v].fillna("").astype(str).str.strip() for k, v in campos.items()})
+    novo["loja_cod"] = novo["loja_cod"].str.replace(r"\.0$", "", regex=True)
+    novo = novo[novo["loja_cod"] != ""].drop_duplicates("loja_cod")
+    incompleta = novo[novo[["loja_nome", "coordenador", "regional"]].eq("").any(axis=1)]
+    novo = novo.drop(incompleta.index)
+    if not incompleta.empty:
+        st.warning(f"{len(incompleta)} loja(s) sem nome, coordenador ou regional ficam de fora: "
+                   + ", ".join(incompleta["loja_cod"].head(8)))
+    st.caption(f"{len(novo)} lojas no arquivo.")
+    st.dataframe(novo.head(10), hide_index=True, width="stretch")
+    if st.button("Substituir cadastro de lojas", type="primary", disabled=novo.empty):
+        r.salvar_tabela("lojas", novo.assign(atualizado_em=agora_txt())[TABELAS["lojas"]])
+        st.session_state["versao_lojas"] = versao + 1
+        st.session_state["msg_lojas"] = f"Cadastro atualizado: {len(novo)} lojas."
+        st.rerun()
 
 
 def _consultores(r):
@@ -71,11 +125,11 @@ def _consultores(r):
     novo["codigo"] = novo["codigo"].str.replace(r"\D", "", regex=True)
     novo = novo[novo["codigo"] != ""].drop_duplicates(["codigo", "loja_cod"])
     st.caption(f"{len(novo)} consultores em {novo['loja_cod'].nunique()} lojas.")
-    lojas_base = set(r.tabela("clientes")["loja_cod"])
+    lojas_base = set(r.lojas()["loja_cod"])
     if lojas_base:
         fora = sorted(set(novo["loja_cod"]) - lojas_base)
         if fora:
-            st.warning(f"{len(fora)} código(s) de loja do cadastro não existem nas bases carregadas "
+            st.warning(f"{len(fora)} código(s) de loja do cadastro não existem nas bases nem no cadastro de lojas "
                        f"(ex.: {', '.join(fora[:8])}). Confira se o código está no mesmo formato da base "
                        "(ex.: zero à esquerda). Os consultores dessas lojas não serão sugeridos.")
     st.dataframe(novo.head(10), hide_index=True, width="stretch")
@@ -216,19 +270,31 @@ def _usuarios(r):
         perfil = st.selectbox("Perfil", PERFIS, key="adm_perfil")
         clientes = r.tabela("clientes")
         if perfil == "LOJA":
-            opcoes = sorted(clientes["loja_cod"].unique())
+            lojas = r.lojas()
+            opcoes = lojas["loja_cod"].tolist()
         elif perfil == "COORDENADOR":
             opcoes = sorted(clientes["coordenador"].unique())
         elif perfil == "REGIONAL":
             opcoes = sorted(clientes["regional"].unique())
         else:
             opcoes = ["*"]
-        escopo = st.selectbox("O que ele enxerga", opcoes, key="adm_escopo",
+        nomes = dict(zip(lojas["loja_cod"], lojas["loja_nome"])) if perfil == "LOJA" else {}
+        # começa vazio: com uma loja já escolhida, um código não encontrado deixava a loja errada no campo
+        escopo = st.selectbox("O que ele enxerga", opcoes, key=f"adm_escopo_{perfil}",
+                              index=0 if opcoes == ["*"] else None, placeholder="Digite o código ou o nome",
+                              format_func=lambda e: f"{e} – {nomes[e]}" if e in nomes else e,
                               help="Loja: código da loja. Coordenador/Regional: nome como está na base. "
                                    "Diretoria e Admin: todas as lojas (*). Diretoria só visualiza: "
                                    "não carrega bases nem acessa a Administração.")
-        novo_login = st.text_input("Login", value=escopo if perfil == "LOJA" else "", key="adm_novo_login")
-        nome = st.text_input("Nome para exibição", key="adm_nome")
+        if perfil == "LOJA":
+            if not escopo:
+                st.caption("A loja não aparece? Atualize o cadastro na aba **Lojas**.")
+            # o login da loja é sempre o código dela; a chave muda com a loja para o campo acompanhar a escolha
+            novo_login = st.text_input("Login", value=escopo or "", key=f"adm_novo_login_{escopo}", disabled=True,
+                                       help="O login da loja é sempre o código dela.")
+        else:
+            novo_login = st.text_input("Login", key="adm_novo_login")
+        nome = st.text_input("Nome para exibição", value=nomes.get(escopo, ""), key=f"adm_nome_{perfil}_{escopo}")
         if st.button("Criar login", disabled=not (novo_login and escopo)):
             criado = r.criar_logins(pd.DataFrame([{"login": novo_login.strip(), "perfil": perfil,
                                                    "escopo": escopo, "nome": nome or escopo}]))

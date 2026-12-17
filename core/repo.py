@@ -340,6 +340,16 @@ class Repo:
             self.t["campanhas"] = pd.concat([self.t["campanhas"], camp], ignore_index=True)
         return id_camp
 
+    # ----------------------------------------------------------------- lojas
+    def lojas(self, id_camp: str = "") -> pd.DataFrame:
+        """Uma linha por loja (código, nome, coordenador, regional). Se a hierarquia mudou entre as bases, vale a da
+        base `id_camp`, depois a da carga mais recente. Loja sem clientes em nenhuma base vem do cadastro de lojas."""
+        cols = ["loja_cod", "loja_nome", "coordenador", "regional"]
+        c = self.tabela("clientes")[["id_campanha"] + cols].drop_duplicates()
+        c = c.assign(_p=c["id_campanha"].eq(id_camp)).sort_values(["_p", "id_campanha"], ascending=False)
+        c = pd.concat([c[cols], self.tabela("lojas")[cols]], ignore_index=True)
+        return c[c["loja_cod"] != ""].drop_duplicates("loja_cod").sort_values("loja_cod", ignore_index=True)
+
     # ----------------------------------------------------------- consultores
     def nomes_consultores(self) -> dict[str, str]:
         c = self.tabela("consultores")

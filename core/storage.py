@@ -24,6 +24,8 @@ TABELAS: dict[str, list[str]] = {
         "nome", "documento", "telefone1", "telefone2", "telefone3", "extras",
     ],
     "consultores": ["codigo", "nome", "loja_cod", "atualizado_em"],
+    # lojas da Hierarquia Matriz: permite login e transferência para loja que ainda não tem clientes em nenhuma base
+    "lojas": ["loja_cod", "loja_nome", "coordenador", "regional", "atualizado_em"],
     "tratativas": [
         "id_evento", "data_hora", "id_cliente", "id_campanha", "loja_cod",
         "status", "observacao", "data_retorno", "consultor", "usuario",

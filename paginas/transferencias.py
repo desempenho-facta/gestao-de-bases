@@ -40,11 +40,9 @@ def pagina():
 
 
 def _lojas_destino(r, u: dict, id_camp: str) -> pd.DataFrame:
-    """Lojas do escopo com login ativo (sem login ninguém atenderia o cliente). Se a hierarquia mudou entre
-    as bases, vale a da base escolhida e, depois, a da carga mais recente."""
-    c = r.tabela("clientes")[["id_campanha"] + LOJA_COLS].drop_duplicates()
-    c = c.assign(_p=c["id_campanha"].eq(id_camp)).sort_values(["_p", "id_campanha"], ascending=False)
-    c = escopo_clientes(c.drop_duplicates("loja_cod"), u)
+    """Lojas do escopo com login ativo (sem login ninguém atenderia o cliente), inclusive as que ainda não têm
+    clientes em nenhuma base (cadastro de lojas)."""
+    c = escopo_clientes(r.lojas(id_camp), u)
     us = r.tabela("usuarios")
     com_login = us.loc[(us["perfil"] == "LOJA") & (us["ativo"] == "S"), "escopo"]
     return c[c["loja_cod"].isin(com_login)].sort_values("loja_cod").set_index("loja_cod", drop=False)

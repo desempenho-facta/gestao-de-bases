@@ -6,6 +6,17 @@ e aparece na barra lateral do sistema, para conferir o que está no ar.
 Numeração `X.Y.Z`: **Z** = correção, **Y** = funcionalidade nova, **X** = mudança que exige ação
 (ex.: nova coluna na planilha, novo campo no Secrets).
 
+## 1.5.3 — 16/12/2026
+- **Login e transferência para loja sem clientes na base**: nova aba **Administração → Lojas**, com o cadastro vindo da
+  Hierarquia Matriz (código, nome, coordenador e regional). A loja cadastrada aparece em Criar login e, com login ativo,
+  como destino em Transferir clientes, respeitando a coordenação e a regional. A aba mostra as lojas sem login.
+- **Correção importante**: em Criar login, o campo **Login** não acompanhava a loja escolhida e um código não encontrado
+  deixava outra loja selecionada (risco de uma loja ver os clientes de outra). Agora a loja começa vazia, e o login da
+  loja é sempre o código dela.
+- **Planilha**: aba nova `lojas` (criada sozinha). Secrets não muda.
+- Muda `core/storage.py`, `core/repo.py`, `core/comum.py` (versão), `paginas/admin.py`, `paginas/transferencias.py` e
+  este arquivo.
+
 ## 1.5.2 — 15/12/2026
 - **Troca de clientes entre lojas** (nova página **Transferir clientes**): o Coordenador transfere entre as lojas da
   coordenação dele, o Regional entre as da regional e o Admin em toda a Rede. A Diretoria só acompanha.
